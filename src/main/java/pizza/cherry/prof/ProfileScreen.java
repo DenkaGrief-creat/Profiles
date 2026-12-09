@@ -337,13 +337,22 @@ public class ProfileScreen extends Screen {
 		centeredText(context, kd, centerX, y + KD_Y, 2.5F, TEXT_COLOR);
 		centeredText(context, "K/D", centerX, y + KD_LABEL_Y, 1.0F, LABEL_COLOR);
 
+		// По краям дуги — убийства и смерти.
+		String kills = Long.toString(this.data.kills());
+		text(context, kills, x + CONTENT_LEFT, y + 50, 1.5F, KILL_COLOR);
+		text(context, "УБИЙСТВА", x + CONTENT_LEFT, y + 70, 1.0F, LABEL_COLOR);
+
+		String deaths = Long.toString(this.data.deaths());
+		text(context, deaths, x + CONTENT_RIGHT - scaledWidth(deaths, 1.5F), y + 50, 1.5F, DEATH_COLOR);
+		text(context, "СМЕРТИ", x + CONTENT_RIGHT - scaledWidth("СМЕРТИ", 1.0F), y + 70, 1.0F, LABEL_COLOR);
+
 		context.fill(x + CONTENT_LEFT, y + 112, x + CONTENT_RIGHT, y + 113, DIVIDER);
 	}
 
 	private void renderStats(DrawContext context, int x, int y) {
-		cell(context, x + CONTENT_LEFT, y + GRID_TOP, Long.toString(this.data.kills()), "УБИЙСТВА", KILL_COLOR);
+		cell(context, x + CONTENT_LEFT, y + GRID_TOP, Long.toString(this.data.shots()), "ВЫСТРЕЛЫ", KILL_COLOR);
 		cell(context, x + CONTENT_LEFT + CELL_GAP, y + GRID_TOP,
-				Long.toString(this.data.deaths()), "СМЕРТИ", DEATH_COLOR);
+				Long.toString(this.data.damage()), "УРОН", DEATH_COLOR);
 		cell(context, x + CONTENT_LEFT + CELL_GAP * 2, y + GRID_TOP,
 				this.data.playtimeHoursText(), "ЧАСЫ В ИГРЕ", GOOD_COLOR);
 	}

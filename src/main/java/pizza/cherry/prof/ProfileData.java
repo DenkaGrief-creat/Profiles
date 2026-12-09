@@ -12,6 +12,8 @@ import java.util.Locale;
  * @param displayName     отображаемый никнейм ("верхний"), может быть null
  * @param kills           статистика "kill"
  * @param deaths          статистика "death"
+ * @param shots           статистика "shoot"
+ * @param damage          статистика "given_damage" — нанесённый урон
  * @param playtimeMinutes статистика "playtime" — сайт отдаёт минуты
  * @param registeredAt    дата регистрации
  * @param mailSha256      SHA-256 почты аккаунта, из него сайт делает ссылку на аватар
@@ -23,6 +25,8 @@ public record ProfileData(
 		boolean prime,
 		long kills,
 		long deaths,
+		long shots,
+		long damage,
 		long playtimeMinutes,
 		Instant registeredAt,
 		String mailSha256

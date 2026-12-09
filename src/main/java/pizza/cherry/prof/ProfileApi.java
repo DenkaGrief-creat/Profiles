@@ -144,6 +144,8 @@ public final class ProfileApi {
 
 		long kills = 0;
 		long deaths = 0;
+		long shots = 0;
+		long damage = 0;
 		long playtime = 0;
 
 		JsonObject stats = account.has("gameStats") && account.get("gameStats").isJsonObject()
@@ -165,6 +167,8 @@ public final class ProfileApi {
 			switch (type) {
 				case "kill" -> kills = total;
 				case "death" -> deaths = total;
+				case "shoot" -> shots = total;
+				case "given_damage" -> damage = total;
 				case "playtime" -> playtime = total;
 				default -> {
 				}
@@ -183,8 +187,8 @@ public final class ProfileApi {
 
 		String mailSha256 = optString(account, "mailSha256", "");
 
-		return new ProfileData(id, nickname, displayName, prime, kills, deaths, playtime, registeredAt,
-				mailSha256.isBlank() ? null : mailSha256);
+		return new ProfileData(id, nickname, displayName, prime, kills, deaths, shots, damage, playtime,
+				registeredAt, mailSha256.isBlank() ? null : mailSha256);
 	}
 
 	private static String optString(JsonObject object, String key, String fallback) {
