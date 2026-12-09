@@ -1,0 +1,23 @@
+{
+	"schemaVersion": 1,
+	"id": "cherryprof",
+	"version": "${version}",
+	"name": "Cherry Profile",
+	"description": "Открывает профиль игрока с cherry.pizza прямо в игре: команда /profile <nickname>.",
+	"authors": [
+		"denkagrief"
+	],
+	"license": "MIT",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"pizza.cherry.prof.CherryProfileClient"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}
