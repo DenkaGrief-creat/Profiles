@@ -2,10 +2,11 @@
 	"schemaVersion": 1,
 	"id": "cherryprof",
 	"version": "${version}",
-	"name": "Cherry Profile",
+	"name": "Profiles",
 	"description": "Открывает профиль игрока с cherry.pizza прямо в игре: команда /profile <nickname>.",
 	"authors": [
-		"denkagrief"
+		"denkagrief",
+		"mokingbird"
 	],
 	"license": "MIT",
 	"icon": "assets/cherryprof/icon.png",

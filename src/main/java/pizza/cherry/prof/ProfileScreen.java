@@ -1,9 +1,11 @@
 package pizza.cherry.prof;
 
 import java.io.ByteArrayInputStream;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -13,21 +15,42 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 
 /**
- * Окно профиля: аватар игрока с сайта, K/D, время в игре в часах,
- * верхний и нижний никнейм, дата регистрации.
+ * Окно профиля в виде карточки игрока, как на HLTV: фото слева,
+ * дуга с K/D, крупные цифры справа.
  */
 public class ProfileScreen extends Screen {
-	private static final int PANEL_WIDTH = 400;
-	private static final int PANEL_HEIGHT = 210;
-	private static final int HEADER_HEIGHT = 24;
-	private static final int AVATAR_SIZE = 150;
+	private static final int PANEL_WIDTH = 520;
+	private static final int PANEL_HEIGHT = 200;
+	private static final int LEFT_WIDTH = 140;
+	private static final int PADDING = 16;
 
-	private static final int ACCENT = 0xFFE8466B;
-	private static final int PANEL_BG = 0xF0171216;
-	private static final int PANEL_EDGE = 0xFF2A1B22;
-	private static final int LABEL_COLOR = 0xFF9AA3AD;
-	private static final int VALUE_COLOR = 0xFFFFFFFF;
+	// Левая колонка: фото и имена.
+	private static final int AVATAR_SIZE = 110;
+	private static final int AVATAR_X = 15;
+	private static final int AVATAR_Y = 12;
+
+	// Правая колонка: дуга и сетка цифр.
+	private static final int CONTENT_LEFT = LEFT_WIDTH + 12;
+	private static final int CONTENT_RIGHT = PANEL_WIDTH - PADDING;
+	private static final int ARC_CENTER_X = (CONTENT_LEFT + CONTENT_RIGHT) / 2;
+	private static final int ARC_CENTER_Y = 88;
+	private static final int ARC_RADIUS = 34;
+	private static final int GRID_TOP = 124;
+	private static final int CELL_GAP = 121;
+	private static final int CELL_WIDTH = 103;
+
+	private static final int BG_LEFT = 0xFF0B1015;
+	private static final int BG_RIGHT = 0xFF0E151A;
+	private static final int BORDER = 0xFF22303A;
+	private static final int DIVIDER = 0xFF1C2830;
+	private static final int TEXT_COLOR = 0xFFFFFFFF;
+	private static final int LABEL_COLOR = 0xFF8C99A5;
+	private static final int KILL_COLOR = 0xFFE3B341;
+	private static final int DEATH_COLOR = 0xFF5AA9E6;
+	private static final int GOOD_COLOR = 0xFF3FCB7E;
+	private static final int TRACK_COLOR = 0xFF1C2830;
 	private static final int WARN_COLOR = 0xFFFF6B6B;
+	private static final int HINT_COLOR = 0xFF55606B;
 
 	private static final AtomicInteger TEXTURE_COUNTER = new AtomicInteger();
 
@@ -154,18 +177,7 @@ public class ProfileScreen extends Screen {
 		int x = (this.width - PANEL_WIDTH) / 2;
 		int y = (this.height - PANEL_HEIGHT) / 2;
 
-		// Панель
-		context.fill(x, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, PANEL_BG);
-		context.fill(x, y, x + PANEL_WIDTH, y + HEADER_HEIGHT, PANEL_EDGE);
-		context.fill(x, y + HEADER_HEIGHT - 2, x + PANEL_WIDTH, y + HEADER_HEIGHT, ACCENT);
-		context.fill(x, y + PANEL_HEIGHT - 1, x + PANEL_WIDTH, y + PANEL_HEIGHT, ACCENT);
-		context.fill(x, y, x + 1, y + PANEL_HEIGHT, ACCENT);
-		context.fill(x + PANEL_WIDTH - 1, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, ACCENT);
-
-		// Шапка
-		context.drawTextWithShadow(this.textRenderer, "CHERRY.PIZZA", x + 12, y + 8, ACCENT);
-		int brandWidth = this.textRenderer.getWidth("CHERRY.PIZZA");
-		context.drawTextWithShadow(this.textRenderer, "профиль игрока", x + 12 + brandWidth + 10, y + 8, LABEL_COLOR);
+		renderCard(context, x, y);
 
 		switch (this.state) {
 			case LOADING -> renderLoading(context, x, y);
@@ -174,37 +186,55 @@ public class ProfileScreen extends Screen {
 		}
 
 		String hint = "Esc — закрыть";
-		int hintWidth = this.textRenderer.getWidth(hint);
-		context.drawTextWithShadow(this.textRenderer, hint,
-				x + PANEL_WIDTH - hintWidth - 12, y + PANEL_HEIGHT - 14, 0xFF5C646E);
+		text(context, hint, x + CONTENT_RIGHT - scaledWidth(hint, 1.0F), y + 184, 1.0F, HINT_COLOR);
+	}
+
+	private void renderCard(DrawContext context, int x, int y) {
+		// Тень, фон и рамка карточки.
+		context.fill(x + 2, y + 2, x + PANEL_WIDTH + 2, y + PANEL_HEIGHT + 2, 0x66000000);
+		context.fill(x, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, BG_RIGHT);
+		context.fill(x, y, x + LEFT_WIDTH, y + PANEL_HEIGHT, BG_LEFT);
+
+		context.fill(x, y, x + PANEL_WIDTH, y + 1, BORDER);
+		context.fill(x, y + PANEL_HEIGHT - 1, x + PANEL_WIDTH, y + PANEL_HEIGHT, BORDER);
+		context.fill(x, y, x + 1, y + PANEL_HEIGHT, BORDER);
+		context.fill(x + PANEL_WIDTH - 1, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, BORDER);
+		context.fill(x + LEFT_WIDTH, y, x + LEFT_WIDTH + 1, y + PANEL_HEIGHT, DIVIDER);
+
+		// Верхняя строка правой колонки.
+		text(context, "ПРОФИЛЬ ИГРОКА", x + CONTENT_LEFT, y + 12, 1.0F, LABEL_COLOR);
+		String brand = "CHERRY.PIZZA";
+		text(context, brand, x + CONTENT_RIGHT - scaledWidth(brand, 1.0F), y + 12, 1.0F, KILL_COLOR);
+		context.fill(x + CONTENT_LEFT, y + 26, x + CONTENT_RIGHT, y + 27, DIVIDER);
 	}
 
 	private void renderLoading(DrawContext context, int x, int y) {
 		String line = "Загрузка профиля " + this.requestedName + "…";
-		context.drawTextWithShadow(this.textRenderer, line,
-				x + (PANEL_WIDTH - this.textRenderer.getWidth(line)) / 2, y + PANEL_HEIGHT / 2 - 4, LABEL_COLOR);
+		centeredText(context, line, x + PANEL_WIDTH / 2, y + PANEL_HEIGHT / 2 - 4, 1.0F, LABEL_COLOR);
 	}
 
 	private void renderError(DrawContext context, int x, int y) {
 		String title = "Не удалось открыть профиль";
-		context.drawTextWithShadow(this.textRenderer, title,
-				x + (PANEL_WIDTH - this.textRenderer.getWidth(title)) / 2, y + PANEL_HEIGHT / 2 - 16, WARN_COLOR);
-		context.drawTextWithShadow(this.textRenderer, this.errorMessage,
-				x + (PANEL_WIDTH - this.textRenderer.getWidth(this.errorMessage)) / 2, y + PANEL_HEIGHT / 2, LABEL_COLOR);
-		String hint = "/profile <nickname>";
-		context.drawTextWithShadow(this.textRenderer, hint,
-				x + (PANEL_WIDTH - this.textRenderer.getWidth(hint)) / 2, y + PANEL_HEIGHT / 2 + 18, 0xFF5C646E);
+		centeredText(context, title, x + PANEL_WIDTH / 2, y + PANEL_HEIGHT / 2 - 24, 1.0F, WARN_COLOR);
+		centeredText(context, this.errorMessage, x + PANEL_WIDTH / 2, y + PANEL_HEIGHT / 2 - 4, 1.0F, LABEL_COLOR);
+		centeredText(context, "/profile <nickname>", x + PANEL_WIDTH / 2, y + PANEL_HEIGHT / 2 + 18, 1.0F, HINT_COLOR);
 	}
 
 	private void renderProfile(DrawContext context, int x, int y) {
-		int boxX = x + 16;
-		int boxY = y + HEADER_HEIGHT + 12;
+		renderAvatar(context, x, y);
+		renderNames(context, x, y);
+		renderRating(context, x, y);
+		renderStats(context, x, y);
+	}
 
-		// Квадрат под аватар
-		context.fill(boxX - 1, boxY - 1, boxX + AVATAR_SIZE + 1, boxY + AVATAR_SIZE + 1, PANEL_EDGE);
+	private void renderAvatar(DrawContext context, int x, int y) {
+		int boxX = x + AVATAR_X;
+		int boxY = y + AVATAR_Y;
+
+		context.fill(boxX - 1, boxY - 1, boxX + AVATAR_SIZE + 1, boxY + AVATAR_SIZE + 1, DIVIDER);
 
 		if (this.avatarId != null && this.avatarWidth > 0 && this.avatarHeight > 0) {
-			// Кроп по центру, чтобы аватар остался квадратным.
+			// Кроп по центру, чтобы фото осталось квадратным.
 			int sourceSize = Math.min(this.avatarWidth, this.avatarHeight);
 			float sourceU = (this.avatarWidth - sourceSize) / 2.0F;
 			float sourceV = (this.avatarHeight - sourceSize) / 2.0F;
@@ -213,30 +243,105 @@ public class ProfileScreen extends Screen {
 					AVATAR_SIZE, AVATAR_SIZE, sourceSize, sourceSize,
 					this.avatarWidth, this.avatarHeight, 0xFFFFFFFF);
 		} else {
-			String placeholder = "аватар…";
-			context.drawTextWithShadow(this.textRenderer, placeholder,
-					boxX + (AVATAR_SIZE - this.textRenderer.getWidth(placeholder)) / 2,
-					boxY + AVATAR_SIZE / 2 - 4, 0xFF5C646E);
+			centeredText(context, "фото…", boxX + AVATAR_SIZE / 2, boxY + AVATAR_SIZE / 2 - 4, 1.0F, HINT_COLOR);
 		}
-
-		int columnX = boxX + AVATAR_SIZE + 16;
-		int columnY = boxY;
-
-		columnY = field(context, columnX, columnY, "Никнейм (верхний)", this.data.topName(), VALUE_COLOR);
-		columnY = field(context, columnX, columnY, "Никнейм (нижний)", this.data.bottomName(), 0xFFFFC857);
-		columnY = field(context, columnX, columnY,
-				"K/D  ·  " + this.data.kills() + " убийств / " + this.data.deaths() + " смертей",
-				this.data.kdText(), 0xFF7CE38B);
-		columnY = field(context, columnX, columnY,
-				"Наиграно  ·  " + this.data.playtimeMinutes() + " мин на сайте",
-				this.data.playtimeHoursText(), VALUE_COLOR);
-		field(context, columnX, columnY, "Дата регистрации", this.data.registeredDateText(), 0xFF8FD3FF);
 	}
 
-	private int field(DrawContext context, int x, int y, String label, String value, int valueColor) {
-		context.drawTextWithShadow(this.textRenderer, label, x, y, LABEL_COLOR);
-		context.drawTextWithShadow(this.textRenderer, value, x + 2, y + 11, valueColor);
-		return y + 30;
+	private void renderNames(DrawContext context, int x, int y) {
+		int centerX = x + LEFT_WIDTH / 2;
+
+		String top = fit(this.data.topName(), LEFT_WIDTH - 14, 2.0F);
+		centeredText(context, top, centerX, y + 134, 2.0F, TEXT_COLOR);
+
+		String bottom = fit(this.data.bottomName(), LEFT_WIDTH - 14, 1.0F);
+		centeredText(context, bottom, centerX, y + 158, 1.0F, LABEL_COLOR);
+
+		centeredText(context, "с " + this.data.registeredDateText(), centerX, y + 171, 1.0F, LABEL_COLOR);
+
+		if (this.data.prime()) {
+			centeredText(context, "PRIME", centerX, y + 184, 1.0F, KILL_COLOR);
+		}
+	}
+
+	private void renderRating(DrawContext context, int x, int y) {
+		int centerX = x + ARC_CENTER_X;
+		int centerY = y + ARC_CENTER_Y;
+
+		// Полная дуга — фон, зелёная часть — доля K/D от 2.0.
+		arc(context, centerX, centerY, ARC_RADIUS, 180.0F, 360.0F, 4, TRACK_COLOR);
+		float fraction = (float) Math.max(0.04, Math.min(1.0, this.data.kd() / 2.0));
+		arc(context, centerX, centerY, ARC_RADIUS, 180.0F, 180.0F + 180.0F * fraction, 4, GOOD_COLOR);
+
+		String kd = this.data.kdText();
+		centeredText(context, kd, centerX, y + 58, 2.5F, TEXT_COLOR);
+		centeredText(context, "K/D", centerX, y + 100, 1.0F, LABEL_COLOR);
+
+		// Слева — убийства, справа — смерти.
+		String kills = Long.toString(this.data.kills());
+		text(context, kills, x + CONTENT_LEFT, y + 50, 1.5F, KILL_COLOR);
+		text(context, "УБИЙСТВА", x + CONTENT_LEFT, y + 70, 1.0F, LABEL_COLOR);
+
+		String deaths = Long.toString(this.data.deaths());
+		text(context, deaths, x + CONTENT_RIGHT - scaledWidth(deaths, 1.5F), y + 50, 1.5F, DEATH_COLOR);
+		text(context, "СМЕРТИ", x + CONTENT_RIGHT - scaledWidth("СМЕРТИ", 1.0F), y + 70, 1.0F, LABEL_COLOR);
+
+		context.fill(x + CONTENT_LEFT, y + 112, x + CONTENT_RIGHT, y + 113, DIVIDER);
+	}
+
+	private void renderStats(DrawContext context, int x, int y) {
+		cell(context, x + CONTENT_LEFT, y + GRID_TOP, this.data.playtimeHoursText(), "ЧАСЫ", GOOD_COLOR);
+		cell(context, x + CONTENT_LEFT + CELL_GAP, y + GRID_TOP,
+				Long.toString(this.data.playtimeMinutes()), "МИНУТЫ НА САЙТЕ", LABEL_COLOR);
+		cell(context, x + CONTENT_LEFT + CELL_GAP * 2, y + GRID_TOP,
+				this.data.prime() ? "да" : "нет", "PRIME", this.data.prime() ? KILL_COLOR : LABEL_COLOR);
+	}
+
+	private void cell(DrawContext context, int x, int y, String value, String label, int color) {
+		text(context, value, x, y, 2.0F, TEXT_COLOR);
+		text(context, label, x, y + 22, 1.0F, color);
+		context.fill(x, y + 34, x + CELL_WIDTH, y + 36, color & 0x66FFFFFF);
+	}
+
+	private void arc(DrawContext context, int centerX, int centerY, int radius, float fromDegrees,
+			float toDegrees, int thickness, int color) {
+		for (float angle = fromDegrees; angle <= toDegrees; angle += 1.5F) {
+			double radians = Math.toRadians(angle);
+			int pointX = centerX + (int) Math.round(Math.cos(radians) * radius);
+			int pointY = centerY + (int) Math.round(Math.sin(radians) * radius);
+			context.fill(pointX - thickness / 2, pointY - thickness / 2,
+					pointX + thickness / 2 + 1, pointY + thickness / 2 + 1, color);
+		}
+	}
+
+	private void text(DrawContext context, String text, int x, int y, float scale, int color) {
+		context.getMatrices().pushMatrix();
+		context.getMatrices().translate(x, y);
+		context.getMatrices().scale(scale, scale);
+		context.drawTextWithShadow(this.textRenderer, text, 0, 0, color);
+		context.getMatrices().popMatrix();
+	}
+
+	private void centeredText(DrawContext context, String text, int centerX, int y, float scale, int color) {
+		text(context, text, centerX - scaledWidth(text, scale) / 2, y, scale, color);
+	}
+
+	private int scaledWidth(String text, float scale) {
+		return Math.round(this.textRenderer.getWidth(text) * scale);
+	}
+
+	/** Обрезает текст, чтобы он влез в колонку. */
+	private String fit(String text, int maxWidth, float scale) {
+		TextRenderer renderer = this.textRenderer;
+		if (renderer.getWidth(text) * scale <= maxWidth) {
+			return text;
+		}
+		String ellipsis = "…";
+		int limit = Math.round(maxWidth / scale) - renderer.getWidth(ellipsis);
+		String cut = text;
+		while (!cut.isEmpty() && renderer.getWidth(cut) > limit) {
+			cut = cut.substring(0, cut.length() - 1);
+		}
+		return cut + ellipsis;
 	}
 
 	@Override
