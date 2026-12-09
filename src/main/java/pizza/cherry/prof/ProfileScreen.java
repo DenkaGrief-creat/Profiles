@@ -61,6 +61,7 @@ public class ProfileScreen extends Screen {
 	private boolean avatarRequested;
 
 	private ProfileData data;
+	private PlayerExtra extra;
 	private String errorMessage = "";
 
 	private Identifier avatarId;
@@ -104,6 +105,7 @@ public class ProfileScreen extends Screen {
 							profile.deaths(), profile.playtimeMinutes(), profile.registeredDateText(),
 							profile.avatarUrl() == null ? "нет" : profile.avatarUrl());
 					requestAvatar(profile.avatarUrl());
+					loadExtra();
 				}),
 				error -> MinecraftClient.getInstance().execute(() -> {
 					CherryProfileClient.LOGGER.warn("Профиль {}: ошибка загрузки — {}", this.requestedName, error);
@@ -113,6 +115,26 @@ public class ProfileScreen extends Screen {
 					this.errorMessage = error;
 					this.state = State.ERROR;
 				}));
+	}
+
+	/** Клан и страна приходят с другого сайта — грузим их отдельно, чтобы не тормозить окно. */
+	private void loadExtra() {
+		Cm2Api.load(this.requestedName,
+				value -> MinecraftClient.getInstance().execute(() -> {
+					if (MinecraftClient.getInstance().currentScreen != this) {
+						return;
+					}
+					this.extra = value;
+					if (value == null) {
+						CherryProfileClient.LOGGER.info("Профиль {}: на cm2news профиля нет, клан и страна не показаны",
+								this.requestedName);
+					} else {
+						CherryProfileClient.LOGGER.info("Профиль {}: cm2news — клан '{}', роль в клане '{}', страна '{}', роль '{}'",
+								this.requestedName, value.clanName(), value.clanRole(), value.country(), value.role());
+					}
+				}),
+				error -> CherryProfileClient.LOGGER.warn("Профиль {}: cm2news не ответил — {}",
+						this.requestedName, error));
 	}
 
 	private void requestAvatar(String url) {
@@ -253,14 +275,28 @@ public class ProfileScreen extends Screen {
 		String top = fit(this.data.topName(), LEFT_WIDTH - 14, 2.0F);
 		centeredText(context, top, centerX, y + 134, 2.0F, TEXT_COLOR);
 
-		String bottom = fit(this.data.bottomName(), LEFT_WIDTH - 14, 1.0F);
-		centeredText(context, bottom, centerX, y + 158, 1.0F, LABEL_COLOR);
+		// Строка «код страны + нижний ник».
+		String country = this.extra == null ? null : this.extra.countryCode();
+		int chipWidth = country == null ? 0 : this.textRenderer.getWidth(country) + 6;
+		int gap = country == null ? 0 : 5;
+		String bottom = fit(this.data.bottomName(), Math.max(24, LEFT_WIDTH - 14 - chipWidth - gap), 1.0F);
 
-		centeredText(context, "с " + this.data.registeredDateText(), centerX, y + 171, 1.0F, LABEL_COLOR);
+		int rowWidth = chipWidth + gap + this.textRenderer.getWidth(bottom);
+		int rowX = centerX - rowWidth / 2;
+		int rowY = y + 152;
 
-		if (this.data.prime()) {
-			centeredText(context, "PRIME", centerX, y + 184, 1.0F, KILL_COLOR);
+		if (country != null) {
+			context.fill(rowX, rowY - 1, rowX + chipWidth, rowY + 10, 0xFF1B2733);
+			text(context, country, rowX + 3, rowY + 1, 1.0F, 0xFFB9C6D2);
 		}
+		text(context, bottom, rowX + chipWidth + gap, rowY, 1.0F, LABEL_COLOR);
+
+		if (this.extra != null) {
+			centeredText(context, fit(this.extra.clanText(), LEFT_WIDTH - 14, 1.0F), centerX, y + 166, 1.0F,
+					this.extra.hasClan() ? KILL_COLOR : HINT_COLOR);
+		}
+
+		centeredText(context, "с " + this.data.registeredDateText(), centerX, y + 179, 1.0F, LABEL_COLOR);
 	}
 
 	private void renderRating(DrawContext context, int x, int y) {

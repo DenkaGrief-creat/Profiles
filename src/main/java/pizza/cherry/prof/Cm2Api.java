@@ -1,0 +1,119 @@
+package pizza.cherry.prof;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.Consumer;
+
+/**
+ * Тянет клан и страну с cm2news.xyz. Колбэки приходят НЕ в главном потоке.
+ * Если профиля на cm2news нет, onSuccess получает null — это не ошибка.
+ */
+public final class Cm2Api {
+	public static final String API_URL = "https://cm2news.xyz/api/player_profile/";
+	private static final String USER_AGENT = "CherryProfile/1.0 (Fabric 1.21.11)";
+
+	private static final HttpClient HTTP = HttpClient.newBuilder()
+			.connectTimeout(Duration.ofSeconds(10))
+			.followRedirects(HttpClient.Redirect.NORMAL)
+			.build();
+
+	private static final ExecutorService POOL = Executors.newCachedThreadPool(runnable -> {
+		Thread thread = new Thread(runnable, "cherryprof-cm2");
+		thread.setDaemon(true);
+		return thread;
+	});
+
+	private Cm2Api() {
+	}
+
+	public static void load(String rawNickname, Consumer<PlayerExtra> onSuccess, Consumer<String> onError) {
+		String nickname = rawNickname.trim().toLowerCase(Locale.ROOT);
+		if (nickname.isEmpty()) {
+			onSuccess.accept(null);
+			return;
+		}
+
+		POOL.execute(() -> {
+			try {
+				String url = API_URL + URLEncoder.encode(nickname, StandardCharsets.UTF_8);
+
+				HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+						.timeout(Duration.ofSeconds(15))
+						.header("Accept", "application/json")
+						.header("User-Agent", USER_AGENT)
+						.GET()
+						.build();
+
+				HttpResponse<String> response = HTTP.send(request,
+						HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+
+				if (response.statusCode() == 404) {
+					onSuccess.accept(null);
+					return;
+				}
+				if (response.statusCode() != 200) {
+					onError.accept("HTTP " + response.statusCode());
+					return;
+				}
+
+				onSuccess.accept(parse(response.body()));
+			} catch (java.io.IOException e) {
+				CherryProfileClient.LOGGER.warn("Не удалось загрузить клан и страну для {}", nickname, e);
+				onError.accept("Нет соединения с cm2news.xyz");
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				onError.accept("Загрузка прервана");
+			} catch (Exception e) {
+				CherryProfileClient.LOGGER.warn("Ошибка разбора ответа cm2news для {}", nickname, e);
+				onError.accept("Не удалось прочитать ответ cm2news");
+			}
+		});
+	}
+
+	private static PlayerExtra parse(String body) {
+		JsonObject root = JsonParser.parseString(body).getAsJsonObject();
+		if (!"ok".equals(optString(root, "status", ""))) {
+			return null;
+		}
+
+		JsonObject data = root.has("data") && root.get("data").isJsonObject()
+				? root.getAsJsonObject("data") : new JsonObject();
+		JsonObject info = data.has("player_info") && data.get("player_info").isJsonObject()
+				? data.getAsJsonObject("player_info") : new JsonObject();
+
+		String clanName = null;
+		JsonElement clanElement = info.get("clan");
+		if (clanElement != null && clanElement.isJsonObject()) {
+			clanName = optString(clanElement.getAsJsonObject(), "name", null);
+		}
+
+		// Страна лежит в player_info; верхнее поле country у сайта всегда пустое.
+		String country = optString(info, "country", null);
+		if (country == null) {
+			country = optString(data, "country", null);
+		}
+
+		return new PlayerExtra(clanName, optString(info, "clan_role", null),
+				country, optString(info, "role", null));
+	}
+
+	private static String optString(JsonObject object, String key, String fallback) {
+		if (!object.has(key) || object.get(key).isJsonNull()) {
+			return fallback;
+		}
+		String value = object.get(key).getAsString();
+		return value.isBlank() ? fallback : value;
+	}
+}
