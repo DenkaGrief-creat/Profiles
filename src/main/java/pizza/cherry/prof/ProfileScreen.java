@@ -28,9 +28,10 @@ public class ProfileScreen extends Screen {
 	private static final int AVATAR_SIZE = 110;
 	private static final int AVATAR_X = 15;
 	private static final int AVATAR_Y = 12;
-	private static final int PRIME_Y = 128;
-	private static final int TOP_NAME_Y = 146;
-	private static final int BOTTOM_NAME_Y = 166;
+	private static final int PRIME_Y = 126;
+	private static final int TOP_NAME_Y = 143;
+	private static final int BOTTOM_NAME_Y = 163;
+	private static final int REGISTERED_Y = 176;
 
 	// Нижняя строка правой колонки: клан и страна.
 	private static final int EXTRA_Y = 168;
@@ -39,8 +40,11 @@ public class ProfileScreen extends Screen {
 	private static final int CONTENT_LEFT = LEFT_WIDTH + 12;
 	private static final int CONTENT_RIGHT = PANEL_WIDTH - PADDING;
 	private static final int ARC_CENTER_X = (CONTENT_LEFT + CONTENT_RIGHT) / 2;
-	private static final int ARC_CENTER_Y = 88;
-	private static final int ARC_RADIUS = 34;
+	private static final int ARC_CENTER_Y = 74;
+	private static final int ARC_RADIUS = 38;
+	private static final int ARC_THICKNESS = 7;
+	private static final int KD_Y = 64;
+	private static final int KD_LABEL_Y = 88;
 	private static final int GRID_TOP = 124;
 	private static final int CELL_GAP = 121;
 	private static final int CELL_WIDTH = 103;
@@ -294,6 +298,8 @@ public class ProfileScreen extends Screen {
 
 		String bottom = fit(this.data.bottomName(), LEFT_WIDTH - 14, 1.0F);
 		centeredText(context, bottom, centerX, y + BOTTOM_NAME_Y, 1.0F, LABEL_COLOR);
+
+		centeredText(context, "с " + this.data.registeredDateText(), centerX, y + REGISTERED_Y, 1.0F, LABEL_COLOR);
 	}
 
 	/** Клан и страна — отдельная строка внизу правой колонки, не под ником. */
@@ -323,23 +329,13 @@ public class ProfileScreen extends Screen {
 		int centerY = y + ARC_CENTER_Y;
 
 		// Полная дуга — фон, зелёная часть — доля K/D от 2.0.
-		arc(context, centerX, centerY, ARC_RADIUS, 180.0F, 360.0F, 4, TRACK_COLOR);
+		arc(context, centerX, centerY, ARC_RADIUS, ARC_THICKNESS, 360.0F, TRACK_COLOR);
 		float fraction = (float) Math.max(0.04, Math.min(1.0, this.data.kd() / 2.0));
-		arc(context, centerX, centerY, ARC_RADIUS, 180.0F, 180.0F + 180.0F * fraction, 4, GOOD_COLOR);
+		arc(context, centerX, centerY, ARC_RADIUS, ARC_THICKNESS, 180.0F + 180.0F * fraction, GOOD_COLOR);
 
 		String kd = this.data.kdText();
-		centeredText(context, kd, centerX, y + 58, 2.5F, TEXT_COLOR);
-		centeredText(context, "K/D", centerX, y + 100, 1.0F, LABEL_COLOR);
-
-		// Слева — минуты с сайта, справа — дата регистрации.
-		String minutes = Long.toString(this.data.playtimeMinutes());
-		text(context, minutes, x + CONTENT_LEFT, y + 50, 1.5F, GOOD_COLOR);
-		text(context, "МИНУТЫ НА САЙТЕ", x + CONTENT_LEFT, y + 70, 1.0F, LABEL_COLOR);
-
-		String date = this.data.registeredDateText();
-		text(context, date, x + CONTENT_RIGHT - scaledWidth(date, 1.5F), y + 50, 1.5F, LABEL_COLOR);
-		text(context, "РЕГИСТРАЦИЯ", x + CONTENT_RIGHT - scaledWidth("РЕГИСТРАЦИЯ", 1.0F), y + 70, 1.0F,
-				LABEL_COLOR);
+		centeredText(context, kd, centerX, y + KD_Y, 2.5F, TEXT_COLOR);
+		centeredText(context, "K/D", centerX, y + KD_LABEL_Y, 1.0F, LABEL_COLOR);
 
 		context.fill(x + CONTENT_LEFT, y + 112, x + CONTENT_RIGHT, y + 113, DIVIDER);
 	}
@@ -358,14 +354,46 @@ public class ProfileScreen extends Screen {
 		context.fill(x, y + 34, x + CELL_WIDTH, y + 36, color & 0x66FFFFFF);
 	}
 
-	private void arc(DrawContext context, int centerX, int centerY, int radius, float fromDegrees,
-			float toDegrees, int thickness, int color) {
-		for (float angle = fromDegrees; angle <= toDegrees; angle += 1.5F) {
-			double radians = Math.toRadians(angle);
-			int pointX = centerX + (int) Math.round(Math.cos(radians) * radius);
-			int pointY = centerY + (int) Math.round(Math.sin(radians) * radius);
-			context.fill(pointX - thickness / 2, pointY - thickness / 2,
-					pointX + thickness / 2 + 1, pointY + thickness / 2 + 1, color);
+	/**
+	 * Дуга в верхней половине круга: от 180° слева до toDegrees по часовой стрелке.
+	 * Рисуется сплошными полосами по строкам, поэтому нет дырок и «лесенки» на краях.
+	 */
+	private void arc(DrawContext context, int centerX, int centerY, int radius, int thickness,
+			float toDegrees, int color) {
+		int innerRadius = Math.max(0, radius - thickness);
+		boolean full = toDegrees >= 359.5F;
+		double tanEnd = full ? 0.0 : Math.tan(Math.toRadians(toDegrees));
+
+		for (int offsetY = -radius; offsetY <= 0; offsetY++) {
+			double rowOffset = offsetY;
+			double outerSquared = (double) radius * radius - rowOffset * rowOffset;
+			int outerHalf = (int) Math.floor(Math.sqrt(Math.max(0.0, outerSquared))) + 1;
+			int left = centerX - outerHalf;
+			int right = centerX + outerHalf;
+
+			if (!full) {
+				// Точка, где луч под toDegrees пересекает эту строку.
+				right = Math.min(right, centerX + (int) Math.floor(rowOffset / tanEnd));
+			}
+			if (left > right) {
+				continue;
+			}
+
+			int rowY = centerY + offsetY;
+			if (innerRadius > 0 && Math.abs(rowOffset) < innerRadius) {
+				double innerSquared = (double) innerRadius * innerRadius - rowOffset * rowOffset;
+				int innerHalf = (int) Math.floor(Math.sqrt(Math.max(0.0, innerSquared)));
+				int leftEnd = Math.min(right, centerX - innerHalf);
+				if (left <= leftEnd) {
+					context.fill(left, rowY, leftEnd, rowY + 1, color);
+				}
+				int rightStart = Math.max(left, centerX + innerHalf);
+				if (rightStart <= right) {
+					context.fill(rightStart, rowY, right, rowY + 1, color);
+				}
+			} else {
+				context.fill(left, rowY, right, rowY + 1, color);
+			}
 		}
 	}
 
