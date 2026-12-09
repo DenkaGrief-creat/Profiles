@@ -13,6 +13,7 @@ import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.MathHelper;
 
 /**
  * Окно профиля в виде карточки игрока, как на HLTV: фото и PRIME слева,
@@ -62,9 +63,19 @@ public class ProfileScreen extends Screen {
 	private static final int WARN_COLOR = 0xFFFF6B6B;
 	private static final int HINT_COLOR = 0xFF55606B;
 
+	// Анимация: окно проявляется и чуть выезжает, строки появляются по очереди,
+	// цифры плавно досчитываются от нуля.
+	private static final long WINDOW_FADE_MS = 380L;
+	private static final long CONTENT_FADE_MS = 320L;
+	private static final long COUNT_MS = 850L;
+	private static final long STAGGER_MS = 70L;
+
 	private static final AtomicInteger TEXTURE_COUNTER = new AtomicInteger();
 
 	private final String requestedName;
+	private final long openTimeMs = System.currentTimeMillis();
+	private long readyTimeMs = -1L;
+	private float windowAlpha = 1.0F;
 
 	private State state = State.LOADING;
 	private boolean startedLoading;
@@ -109,6 +120,7 @@ public class ProfileScreen extends Screen {
 					}
 					this.data = profile;
 					this.state = State.READY;
+					this.readyTimeMs = System.currentTimeMillis();
 					CherryProfileClient.LOGGER.info(
 							"Профиль {}: загружен — верхний ник '{}', нижний ник '{}', kill {}, death {}, playtime {} мин, регистрация {}, аватар {}",
 							this.requestedName, profile.topName(), profile.bottomName(), profile.kills(),
@@ -204,17 +216,25 @@ public class ProfileScreen extends Screen {
 
 	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float deltaTicks) {
-		context.fill(0, 0, this.width, this.height, 0x99000000);
+		long now = System.currentTimeMillis();
 
+		// Плавное появление: затемнение и карточка проявляются, карточка чуть выезжает снизу.
+		float fade = easeOutCubic(MathHelper.clamp(
+				(now - this.openTimeMs) / (float) WINDOW_FADE_MS, 0.0F, 1.0F));
+		this.windowAlpha = fade;
+
+		context.fill(0, 0, this.width, this.height, withAlpha(0x99000000, fade));
+
+		int slide = Math.round((1.0F - fade) * 10.0F);
 		int x = (this.width - PANEL_WIDTH) / 2;
-		int y = (this.height - PANEL_HEIGHT) / 2;
+		int y = (this.height - PANEL_HEIGHT) / 2 + slide;
 
 		renderCard(context, x, y);
 
 		switch (this.state) {
 			case LOADING -> renderLoading(context, x, y);
 			case ERROR -> renderError(context, x, y);
-			case READY -> renderProfile(context, x, y);
+			case READY -> renderProfile(context, x, y, now);
 		}
 
 		String hint = "Esc — закрыть";
@@ -223,21 +243,21 @@ public class ProfileScreen extends Screen {
 
 	private void renderCard(DrawContext context, int x, int y) {
 		// Тень, фон и рамка карточки.
-		context.fill(x + 2, y + 2, x + PANEL_WIDTH + 2, y + PANEL_HEIGHT + 2, 0x66000000);
-		context.fill(x, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, BG_RIGHT);
-		context.fill(x, y, x + LEFT_WIDTH, y + PANEL_HEIGHT, BG_LEFT);
+		context.fill(x + 2, y + 2, x + PANEL_WIDTH + 2, y + PANEL_HEIGHT + 2, a(0x66000000));
+		context.fill(x, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, a(BG_RIGHT));
+		context.fill(x, y, x + LEFT_WIDTH, y + PANEL_HEIGHT, a(BG_LEFT));
 
-		context.fill(x, y, x + PANEL_WIDTH, y + 1, BORDER);
-		context.fill(x, y + PANEL_HEIGHT - 1, x + PANEL_WIDTH, y + PANEL_HEIGHT, BORDER);
-		context.fill(x, y, x + 1, y + PANEL_HEIGHT, BORDER);
-		context.fill(x + PANEL_WIDTH - 1, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, BORDER);
-		context.fill(x + LEFT_WIDTH, y, x + LEFT_WIDTH + 1, y + PANEL_HEIGHT, DIVIDER);
+		context.fill(x, y, x + PANEL_WIDTH, y + 1, a(BORDER));
+		context.fill(x, y + PANEL_HEIGHT - 1, x + PANEL_WIDTH, y + PANEL_HEIGHT, a(BORDER));
+		context.fill(x, y, x + 1, y + PANEL_HEIGHT, a(BORDER));
+		context.fill(x + PANEL_WIDTH - 1, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, a(BORDER));
+		context.fill(x + LEFT_WIDTH, y, x + LEFT_WIDTH + 1, y + PANEL_HEIGHT, a(DIVIDER));
 
 		// Верхняя строка правой колонки.
 		text(context, "ПРОФИЛЬ ИГРОКА", x + CONTENT_LEFT, y + 12, 1.0F, LABEL_COLOR);
 		String brand = "CHERRY.PIZZA";
 		text(context, brand, x + CONTENT_RIGHT - scaledWidth(brand, 1.0F), y + 12, 1.0F, KILL_COLOR);
-		context.fill(x + CONTENT_LEFT, y + 26, x + CONTENT_RIGHT, y + 27, DIVIDER);
+		context.fill(x + CONTENT_LEFT, y + 26, x + CONTENT_RIGHT, y + 27, a(DIVIDER));
 	}
 
 	private void renderLoading(DrawContext context, int x, int y) {
@@ -252,19 +272,19 @@ public class ProfileScreen extends Screen {
 		centeredText(context, "/profile <nickname>", x + PANEL_WIDTH / 2, y + PANEL_HEIGHT / 2 + 18, 1.0F, HINT_COLOR);
 	}
 
-	private void renderProfile(DrawContext context, int x, int y) {
-		renderAvatar(context, x, y);
-		renderNames(context, x, y);
-		renderRating(context, x, y);
-		renderStats(context, x, y);
-		renderExtra(context, x, y);
+	private void renderProfile(DrawContext context, int x, int y, long now) {
+		renderAvatar(context, x, y, contentAlpha(now, 0));
+		renderNames(context, x, y, now);
+		renderRating(context, x, y, now);
+		renderStats(context, x, y, now);
+		renderExtra(context, x, y, contentAlpha(now, 4));
 	}
 
-	private void renderAvatar(DrawContext context, int x, int y) {
+	private void renderAvatar(DrawContext context, int x, int y, float alpha) {
 		int boxX = x + AVATAR_X;
 		int boxY = y + AVATAR_Y;
 
-		context.fill(boxX - 1, boxY - 1, boxX + AVATAR_SIZE + 1, boxY + AVATAR_SIZE + 1, DIVIDER);
+		context.fill(boxX - 1, boxY - 1, boxX + AVATAR_SIZE + 1, boxY + AVATAR_SIZE + 1, withAlpha(DIVIDER, alpha));
 
 		if (this.avatarId != null && this.avatarWidth > 0 && this.avatarHeight > 0) {
 			// Кроп по центру, чтобы фото осталось квадратным.
@@ -274,40 +294,41 @@ public class ProfileScreen extends Screen {
 
 			context.drawTexture(RenderPipelines.GUI_TEXTURED, this.avatarId, boxX, boxY, sourceU, sourceV,
 					AVATAR_SIZE, AVATAR_SIZE, sourceSize, sourceSize,
-					this.avatarWidth, this.avatarHeight, 0xFFFFFFFF);
+					this.avatarWidth, this.avatarHeight, withAlpha(0xFFFFFFFF, alpha));
 		} else {
-			centeredText(context, "фото…", boxX + AVATAR_SIZE / 2, boxY + AVATAR_SIZE / 2 - 4, 1.0F, HINT_COLOR);
+			centeredText(context, "фото…", boxX + AVATAR_SIZE / 2, boxY + AVATAR_SIZE / 2 - 4, 1.0F, HINT_COLOR, alpha);
 		}
 	}
 
-	private void renderNames(DrawContext context, int x, int y) {
+	private void renderNames(DrawContext context, int x, int y, long now) {
 		int centerX = x + LEFT_WIDTH / 2;
+		float alpha = contentAlpha(now, 1);
 
 		// Плашка PRIME прямо под фотографией.
 		if (this.data.prime()) {
 			String label = "PRIME";
 			int chipWidth = this.textRenderer.getWidth(label) + 10;
 			int chipX = centerX - chipWidth / 2;
-			context.fill(chipX, y + PRIME_Y, chipX + chipWidth, y + PRIME_Y + 13, 0xFF2B2210);
-			context.fill(chipX, y + PRIME_Y + 12, chipX + chipWidth, y + PRIME_Y + 13, KILL_COLOR);
-			centeredText(context, label, centerX, y + PRIME_Y + 3, 1.0F, KILL_COLOR);
+			context.fill(chipX, y + PRIME_Y, chipX + chipWidth, y + PRIME_Y + 13, withAlpha(0xFF2B2210, alpha));
+			context.fill(chipX, y + PRIME_Y + 12, chipX + chipWidth, y + PRIME_Y + 13, withAlpha(KILL_COLOR, alpha));
+			centeredText(context, label, centerX, y + PRIME_Y + 3, 1.0F, KILL_COLOR, alpha);
 		}
 
 		String top = fit(this.data.topName(), LEFT_WIDTH - 14, 2.0F);
-		centeredText(context, top, centerX, y + TOP_NAME_Y, 2.0F, TEXT_COLOR);
+		centeredText(context, top, centerX, y + TOP_NAME_Y, 2.0F, TEXT_COLOR, alpha);
 
 		String bottom = fit(this.data.bottomName(), LEFT_WIDTH - 14, 1.0F);
-		centeredText(context, bottom, centerX, y + BOTTOM_NAME_Y, 1.0F, LABEL_COLOR);
+		centeredText(context, bottom, centerX, y + BOTTOM_NAME_Y, 1.0F, LABEL_COLOR, alpha);
 
-		centeredText(context, "с " + this.data.registeredDateText(), centerX, y + REGISTERED_Y, 1.0F, LABEL_COLOR);
+		centeredText(context, "с " + this.data.registeredDateText(), centerX, y + REGISTERED_Y, 1.0F, LABEL_COLOR, alpha);
 	}
 
 	/** Клан и страна — отдельная строка внизу правой колонки, не под ником. */
-	private void renderExtra(DrawContext context, int x, int y) {
+	private void renderExtra(DrawContext context, int x, int y, float alpha) {
 		int rowY = y + EXTRA_Y;
 
 		if (this.extra == null) {
-			text(context, "клан и страна не найдены", x + CONTENT_LEFT, rowY, 1.0F, HINT_COLOR);
+			text(context, "клан и страна не найдены", x + CONTENT_LEFT, rowY, 1.0F, HINT_COLOR, alpha);
 			return;
 		}
 
@@ -315,52 +336,58 @@ public class ProfileScreen extends Screen {
 		String country = this.extra.countryCode();
 		if (country != null) {
 			int chipWidth = this.textRenderer.getWidth(country) + 7;
-			context.fill(cursor, rowY - 2, cursor + chipWidth, rowY + 11, 0xFF1B2733);
-			text(context, country, cursor + 3, rowY, 1.0F, 0xFFB9C6D2);
+			context.fill(cursor, rowY - 2, cursor + chipWidth, rowY + 11, withAlpha(0xFF1B2733, alpha));
+			text(context, country, cursor + 3, rowY, 1.0F, 0xFFB9C6D2, alpha);
 			cursor += chipWidth + 6;
 		}
 
 		String clan = fit(this.extra.clanText(), Math.max(24, x + CONTENT_RIGHT - cursor), 1.0F);
-		text(context, clan, cursor, rowY, 1.0F, this.extra.hasClan() ? KILL_COLOR : HINT_COLOR);
+		text(context, clan, cursor, rowY, 1.0F, this.extra.hasClan() ? KILL_COLOR : HINT_COLOR, alpha);
 	}
 
-	private void renderRating(DrawContext context, int x, int y) {
+	private void renderRating(DrawContext context, int x, int y, long now) {
 		int centerX = x + ARC_CENTER_X;
 		int centerY = y + ARC_CENTER_Y;
+		float alpha = contentAlpha(now, 2);
+		float count = countProgress(now);
 
-		// Полная дуга — фон, зелёная часть — доля K/D от 2.0.
-		arc(context, centerX, centerY, ARC_RADIUS, ARC_THICKNESS, 360.0F, TRACK_COLOR);
-		float fraction = (float) Math.max(0.04, Math.min(1.0, this.data.kd() / 2.0));
-		arc(context, centerX, centerY, ARC_RADIUS, ARC_THICKNESS, 180.0F + 180.0F * fraction, GOOD_COLOR);
+		// Полная дуга — фон, зелёная часть — доля K/D от 2.0. Дуга тоже заполняется плавно.
+		arc(context, centerX, centerY, ARC_RADIUS, ARC_THICKNESS, 360.0F, TRACK_COLOR, alpha);
+		float fraction = (float) Math.max(0.04, Math.min(1.0, this.data.kd() * count / 2.0));
+		arc(context, centerX, centerY, ARC_RADIUS, ARC_THICKNESS, 180.0F + 180.0F * fraction, GOOD_COLOR, alpha);
 
-		String kd = this.data.kdText();
-		centeredText(context, kd, centerX, y + KD_Y, 2.5F, TEXT_COLOR);
-		centeredText(context, "K/D", centerX, y + KD_LABEL_Y, 1.0F, LABEL_COLOR);
+		String kd = String.format(Locale.ROOT, "%.2f", this.data.kd() * count);
+		centeredText(context, kd, centerX, y + KD_Y, 2.5F, TEXT_COLOR, alpha);
+		centeredText(context, "K/D", centerX, y + KD_LABEL_Y, 1.0F, LABEL_COLOR, alpha);
 
 		// По краям дуги — убийства и смерти.
-		String kills = Long.toString(this.data.kills());
-		text(context, kills, x + CONTENT_LEFT, y + 50, 1.5F, KILL_COLOR);
-		text(context, "УБИЙСТВА", x + CONTENT_LEFT, y + 70, 1.0F, LABEL_COLOR);
+		String kills = Long.toString(Math.round(this.data.kills() * count));
+		text(context, kills, x + CONTENT_LEFT, y + 50, 1.5F, KILL_COLOR, alpha);
+		text(context, "УБИЙСТВА", x + CONTENT_LEFT, y + 70, 1.0F, LABEL_COLOR, alpha);
 
-		String deaths = Long.toString(this.data.deaths());
-		text(context, deaths, x + CONTENT_RIGHT - scaledWidth(deaths, 1.5F), y + 50, 1.5F, DEATH_COLOR);
-		text(context, "СМЕРТИ", x + CONTENT_RIGHT - scaledWidth("СМЕРТИ", 1.0F), y + 70, 1.0F, LABEL_COLOR);
+		String deaths = Long.toString(Math.round(this.data.deaths() * count));
+		text(context, deaths, x + CONTENT_RIGHT - scaledWidth(deaths, 1.5F), y + 50, 1.5F, DEATH_COLOR, alpha);
+		text(context, "СМЕРТИ", x + CONTENT_RIGHT - scaledWidth("СМЕРТИ", 1.0F), y + 70, 1.0F, LABEL_COLOR, alpha);
 
-		context.fill(x + CONTENT_LEFT, y + 112, x + CONTENT_RIGHT, y + 113, DIVIDER);
+		context.fill(x + CONTENT_LEFT, y + 112, x + CONTENT_RIGHT, y + 113, withAlpha(DIVIDER, alpha));
 	}
 
-	private void renderStats(DrawContext context, int x, int y) {
-		cell(context, x + CONTENT_LEFT, y + GRID_TOP, Long.toString(this.data.shots()), "ВЫСТРЕЛЫ", KILL_COLOR);
+	private void renderStats(DrawContext context, int x, int y, long now) {
+		float alpha = contentAlpha(now, 3);
+		float count = countProgress(now);
+
+		cell(context, x + CONTENT_LEFT, y + GRID_TOP,
+				Long.toString(Math.round(this.data.shots() * count)), "ВЫСТРЕЛЫ", KILL_COLOR, alpha);
 		cell(context, x + CONTENT_LEFT + CELL_GAP, y + GRID_TOP,
-				Long.toString(this.data.damage()), "УРОН", DEATH_COLOR);
+				Long.toString(Math.round(this.data.damage() * count)), "УРОН", DEATH_COLOR, alpha);
 		cell(context, x + CONTENT_LEFT + CELL_GAP * 2, y + GRID_TOP,
-				this.data.playtimeHoursText(), "ЧАСЫ В ИГРЕ", GOOD_COLOR);
+				String.format(Locale.ROOT, "%.1f ч", this.data.playtimeHours() * count), "ЧАСЫ В ИГРЕ", GOOD_COLOR, alpha);
 	}
 
-	private void cell(DrawContext context, int x, int y, String value, String label, int color) {
-		text(context, value, x, y, 2.0F, TEXT_COLOR);
-		text(context, label, x, y + 22, 1.0F, color);
-		context.fill(x, y + 34, x + CELL_WIDTH, y + 36, color & 0x66FFFFFF);
+	private void cell(DrawContext context, int x, int y, String value, String label, int color, float alpha) {
+		text(context, value, x, y, 2.0F, TEXT_COLOR, alpha);
+		text(context, label, x, y + 22, 1.0F, color, alpha);
+		context.fill(x, y + 34, x + CELL_WIDTH, y + 36, withAlpha(color & 0x66FFFFFF, alpha));
 	}
 
 	/**
@@ -368,10 +395,11 @@ public class ProfileScreen extends Screen {
 	 * Рисуется сплошными полосами по строкам, поэтому нет дырок и «лесенки» на краях.
 	 */
 	private void arc(DrawContext context, int centerX, int centerY, int radius, int thickness,
-			float toDegrees, int color) {
+			float toDegrees, int color, float alpha) {
 		int innerRadius = Math.max(0, radius - thickness);
 		boolean full = toDegrees >= 359.5F;
 		double tanEnd = full ? 0.0 : Math.tan(Math.toRadians(toDegrees));
+		int fillColor = withAlpha(color, alpha);
 
 		for (int offsetY = -radius; offsetY <= 0; offsetY++) {
 			double rowOffset = offsetY;
@@ -394,28 +422,37 @@ public class ProfileScreen extends Screen {
 				int innerHalf = (int) Math.floor(Math.sqrt(Math.max(0.0, innerSquared)));
 				int leftEnd = Math.min(right, centerX - innerHalf);
 				if (left <= leftEnd) {
-					context.fill(left, rowY, leftEnd, rowY + 1, color);
+					context.fill(left, rowY, leftEnd, rowY + 1, fillColor);
 				}
 				int rightStart = Math.max(left, centerX + innerHalf);
 				if (rightStart <= right) {
-					context.fill(rightStart, rowY, right, rowY + 1, color);
+					context.fill(rightStart, rowY, right, rowY + 1, fillColor);
 				}
 			} else {
-				context.fill(left, rowY, right, rowY + 1, color);
+				context.fill(left, rowY, right, rowY + 1, fillColor);
 			}
 		}
 	}
 
 	private void text(DrawContext context, String text, int x, int y, float scale, int color) {
+		text(context, text, x, y, scale, color, this.windowAlpha);
+	}
+
+	private void text(DrawContext context, String text, int x, int y, float scale, int color, float alpha) {
 		context.getMatrices().pushMatrix();
 		context.getMatrices().translate(x, y);
 		context.getMatrices().scale(scale, scale);
-		context.drawTextWithShadow(this.textRenderer, text, 0, 0, color);
+		context.drawTextWithShadow(this.textRenderer, text, 0, 0, withAlpha(color, alpha));
 		context.getMatrices().popMatrix();
 	}
 
 	private void centeredText(DrawContext context, String text, int centerX, int y, float scale, int color) {
-		text(context, text, centerX - scaledWidth(text, scale) / 2, y, scale, color);
+		centeredText(context, text, centerX, y, scale, color, this.windowAlpha);
+	}
+
+	private void centeredText(DrawContext context, String text, int centerX, int y, float scale, int color,
+			float alpha) {
+		text(context, text, centerX - scaledWidth(text, scale) / 2, y, scale, color, alpha);
 	}
 
 	private int scaledWidth(String text, float scale) {
@@ -435,6 +472,39 @@ public class ProfileScreen extends Screen {
 			cut = cut.substring(0, cut.length() - 1);
 		}
 		return cut + ellipsis;
+	}
+
+	/** Прогресс досчёта цифр после загрузки данных. */
+	private float countProgress(long now) {
+		if (this.readyTimeMs < 0L) {
+			return 0.0F;
+		}
+		return easeOutCubic(MathHelper.clamp(
+				(now - this.readyTimeMs) / (float) COUNT_MS, 0.0F, 1.0F));
+	}
+
+	/** Появление отдельных строк с небольшой задержкой друг за другом. */
+	private float contentAlpha(long now, int index) {
+		if (this.readyTimeMs < 0L) {
+			return 0.0F;
+		}
+		float progress = MathHelper.clamp(
+				(now - this.readyTimeMs - index * STAGGER_MS) / (float) CONTENT_FADE_MS, 0.0F, 1.0F);
+		return easeOutCubic(progress);
+	}
+
+	private static float easeOutCubic(float t) {
+		float inverse = 1.0F - t;
+		return 1.0F - inverse * inverse * inverse;
+	}
+
+	private int a(int color) {
+		return withAlpha(color, this.windowAlpha);
+	}
+
+	private static int withAlpha(int color, float alpha) {
+		int value = MathHelper.clamp((int) (((color >>> 24) & 0xFF) * alpha), 0, 255);
+		return (value << 24) | (color & 0x00FFFFFF);
 	}
 
 	@Override
