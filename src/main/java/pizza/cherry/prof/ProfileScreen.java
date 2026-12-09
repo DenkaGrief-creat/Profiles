@@ -15,8 +15,8 @@ import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 
 /**
- * Окно профиля в виде карточки игрока, как на HLTV: фото слева,
- * дуга с K/D, крупные цифры справа.
+ * Окно профиля в виде карточки игрока, как на HLTV: фото и PRIME слева,
+ * дуга с K/D, крупные цифры справа, клан и страна — нижней строкой.
  */
 public class ProfileScreen extends Screen {
 	private static final int PANEL_WIDTH = 520;
@@ -24,10 +24,16 @@ public class ProfileScreen extends Screen {
 	private static final int LEFT_WIDTH = 140;
 	private static final int PADDING = 16;
 
-	// Левая колонка: фото и имена.
+	// Левая колонка: фото, плашка PRIME и имена.
 	private static final int AVATAR_SIZE = 110;
 	private static final int AVATAR_X = 15;
 	private static final int AVATAR_Y = 12;
+	private static final int PRIME_Y = 128;
+	private static final int TOP_NAME_Y = 146;
+	private static final int BOTTOM_NAME_Y = 166;
+
+	// Нижняя строка правой колонки: клан и страна.
+	private static final int EXTRA_Y = 168;
 
 	// Правая колонка: дуга и сетка цифр.
 	private static final int CONTENT_LEFT = LEFT_WIDTH + 12;
@@ -247,6 +253,7 @@ public class ProfileScreen extends Screen {
 		renderNames(context, x, y);
 		renderRating(context, x, y);
 		renderStats(context, x, y);
+		renderExtra(context, x, y);
 	}
 
 	private void renderAvatar(DrawContext context, int x, int y) {
@@ -272,31 +279,43 @@ public class ProfileScreen extends Screen {
 	private void renderNames(DrawContext context, int x, int y) {
 		int centerX = x + LEFT_WIDTH / 2;
 
+		// Плашка PRIME прямо под фотографией.
+		if (this.data.prime()) {
+			String label = "PRIME";
+			int chipWidth = this.textRenderer.getWidth(label) + 10;
+			int chipX = centerX - chipWidth / 2;
+			context.fill(chipX, y + PRIME_Y, chipX + chipWidth, y + PRIME_Y + 13, 0xFF2B2210);
+			context.fill(chipX, y + PRIME_Y + 12, chipX + chipWidth, y + PRIME_Y + 13, KILL_COLOR);
+			centeredText(context, label, centerX, y + PRIME_Y + 3, 1.0F, KILL_COLOR);
+		}
+
 		String top = fit(this.data.topName(), LEFT_WIDTH - 14, 2.0F);
-		centeredText(context, top, centerX, y + 134, 2.0F, TEXT_COLOR);
+		centeredText(context, top, centerX, y + TOP_NAME_Y, 2.0F, TEXT_COLOR);
 
-		// Строка «код страны + нижний ник».
-		String country = this.extra == null ? null : this.extra.countryCode();
-		int chipWidth = country == null ? 0 : this.textRenderer.getWidth(country) + 6;
-		int gap = country == null ? 0 : 5;
-		String bottom = fit(this.data.bottomName(), Math.max(24, LEFT_WIDTH - 14 - chipWidth - gap), 1.0F);
+		String bottom = fit(this.data.bottomName(), LEFT_WIDTH - 14, 1.0F);
+		centeredText(context, bottom, centerX, y + BOTTOM_NAME_Y, 1.0F, LABEL_COLOR);
+	}
 
-		int rowWidth = chipWidth + gap + this.textRenderer.getWidth(bottom);
-		int rowX = centerX - rowWidth / 2;
-		int rowY = y + 152;
+	/** Клан и страна — отдельная строка внизу правой колонки, не под ником. */
+	private void renderExtra(DrawContext context, int x, int y) {
+		int rowY = y + EXTRA_Y;
 
+		if (this.extra == null) {
+			text(context, "клан и страна не найдены", x + CONTENT_LEFT, rowY, 1.0F, HINT_COLOR);
+			return;
+		}
+
+		int cursor = x + CONTENT_LEFT;
+		String country = this.extra.countryCode();
 		if (country != null) {
-			context.fill(rowX, rowY - 1, rowX + chipWidth, rowY + 10, 0xFF1B2733);
-			text(context, country, rowX + 3, rowY + 1, 1.0F, 0xFFB9C6D2);
-		}
-		text(context, bottom, rowX + chipWidth + gap, rowY, 1.0F, LABEL_COLOR);
-
-		if (this.extra != null) {
-			centeredText(context, fit(this.extra.clanText(), LEFT_WIDTH - 14, 1.0F), centerX, y + 166, 1.0F,
-					this.extra.hasClan() ? KILL_COLOR : HINT_COLOR);
+			int chipWidth = this.textRenderer.getWidth(country) + 7;
+			context.fill(cursor, rowY - 2, cursor + chipWidth, rowY + 11, 0xFF1B2733);
+			text(context, country, cursor + 3, rowY, 1.0F, 0xFFB9C6D2);
+			cursor += chipWidth + 6;
 		}
 
-		centeredText(context, "с " + this.data.registeredDateText(), centerX, y + 179, 1.0F, LABEL_COLOR);
+		String clan = fit(this.extra.clanText(), Math.max(24, x + CONTENT_RIGHT - cursor), 1.0F);
+		text(context, clan, cursor, rowY, 1.0F, this.extra.hasClan() ? KILL_COLOR : HINT_COLOR);
 	}
 
 	private void renderRating(DrawContext context, int x, int y) {
@@ -312,24 +331,25 @@ public class ProfileScreen extends Screen {
 		centeredText(context, kd, centerX, y + 58, 2.5F, TEXT_COLOR);
 		centeredText(context, "K/D", centerX, y + 100, 1.0F, LABEL_COLOR);
 
-		// Слева — убийства, справа — смерти.
-		String kills = Long.toString(this.data.kills());
-		text(context, kills, x + CONTENT_LEFT, y + 50, 1.5F, KILL_COLOR);
-		text(context, "УБИЙСТВА", x + CONTENT_LEFT, y + 70, 1.0F, LABEL_COLOR);
+		// Слева — минуты с сайта, справа — дата регистрации.
+		String minutes = Long.toString(this.data.playtimeMinutes());
+		text(context, minutes, x + CONTENT_LEFT, y + 50, 1.5F, GOOD_COLOR);
+		text(context, "МИНУТЫ НА САЙТЕ", x + CONTENT_LEFT, y + 70, 1.0F, LABEL_COLOR);
 
-		String deaths = Long.toString(this.data.deaths());
-		text(context, deaths, x + CONTENT_RIGHT - scaledWidth(deaths, 1.5F), y + 50, 1.5F, DEATH_COLOR);
-		text(context, "СМЕРТИ", x + CONTENT_RIGHT - scaledWidth("СМЕРТИ", 1.0F), y + 70, 1.0F, LABEL_COLOR);
+		String date = this.data.registeredDateText();
+		text(context, date, x + CONTENT_RIGHT - scaledWidth(date, 1.5F), y + 50, 1.5F, LABEL_COLOR);
+		text(context, "РЕГИСТРАЦИЯ", x + CONTENT_RIGHT - scaledWidth("РЕГИСТРАЦИЯ", 1.0F), y + 70, 1.0F,
+				LABEL_COLOR);
 
 		context.fill(x + CONTENT_LEFT, y + 112, x + CONTENT_RIGHT, y + 113, DIVIDER);
 	}
 
 	private void renderStats(DrawContext context, int x, int y) {
-		cell(context, x + CONTENT_LEFT, y + GRID_TOP, this.data.playtimeHoursText(), "ЧАСЫ", GOOD_COLOR);
+		cell(context, x + CONTENT_LEFT, y + GRID_TOP, Long.toString(this.data.kills()), "УБИЙСТВА", KILL_COLOR);
 		cell(context, x + CONTENT_LEFT + CELL_GAP, y + GRID_TOP,
-				Long.toString(this.data.playtimeMinutes()), "МИНУТЫ НА САЙТЕ", LABEL_COLOR);
+				Long.toString(this.data.deaths()), "СМЕРТИ", DEATH_COLOR);
 		cell(context, x + CONTENT_LEFT + CELL_GAP * 2, y + GRID_TOP,
-				this.data.prime() ? "да" : "нет", "PRIME", this.data.prime() ? KILL_COLOR : LABEL_COLOR);
+				this.data.playtimeHoursText(), "ЧАСЫ В ИГРЕ", GOOD_COLOR);
 	}
 
 	private void cell(DrawContext context, int x, int y, String value, String label, int color) {
