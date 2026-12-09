@@ -8,6 +8,7 @@
 		"denkagrief"
 	],
 	"license": "MIT",
+	"icon": "assets/cherryprof/icon.png",
 	"environment": "client",
 	"entrypoints": {
 		"client": [
