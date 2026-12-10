@@ -72,6 +72,16 @@ public record ProfileData(
 		return String.format(Locale.ROOT, "%.1f ч", playtimeHours());
 	}
 
+	/** Доля убийств от выстрелов — единственная «точность», которую отдаёт сайт. */
+	public double accuracyPercent() {
+		return shots <= 0 ? 0.0 : (double) kills / (double) shots * 100.0;
+	}
+
+	/** Средний урон на одно убийство. */
+	public double averageDamage() {
+		return kills <= 0 ? 0.0 : (double) damage / (double) kills;
+	}
+
 	public String registeredDateText() {
 		return registeredAt == null ? "—" : DATE_FORMAT.format(registeredAt);
 	}
