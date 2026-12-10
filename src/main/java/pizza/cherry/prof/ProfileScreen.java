@@ -16,8 +16,8 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.math.MathHelper;
 
 /**
- * Окно профиля в виде карточки игрока: фото и PRIME слева, дуга
- * «убийства/смерти» с K/D по центру, ниже — два столбца статистики.
+ * Окно профиля в виде карточки игрока, как на HLTV: фото и PRIME слева,
+ * дуга с K/D, крупные цифры справа, клан и страна — нижней строкой.
  */
 public class ProfileScreen extends Screen {
 	private static final int PANEL_WIDTH = 520;
@@ -25,29 +25,30 @@ public class ProfileScreen extends Screen {
 	private static final int LEFT_WIDTH = 140;
 	private static final int PADDING = 16;
 
-	// Левая колонка: фото, плашка PRIME, имена и клан со страной.
+	// Левая колонка: фото, плашка PRIME и имена.
 	private static final int AVATAR_SIZE = 110;
 	private static final int AVATAR_X = 15;
 	private static final int AVATAR_Y = 12;
 	private static final int PRIME_Y = 126;
 	private static final int TOP_NAME_Y = 143;
 	private static final int BOTTOM_NAME_Y = 163;
-	private static final int EXTRA_LEFT_Y = 176;
+	private static final int REGISTERED_Y = 176;
 
-	// Правая колонка: дуга и сетка статистики.
+	// Нижняя строка правой колонки: клан и страна.
+	private static final int EXTRA_Y = 168;
+
+	// Правая колонка: дуга и сетка цифр.
 	private static final int CONTENT_LEFT = LEFT_WIDTH + 12;
 	private static final int CONTENT_RIGHT = PANEL_WIDTH - PADDING;
-	private static final int CONTENT_MIDDLE = (CONTENT_LEFT + CONTENT_RIGHT) / 2;
-	private static final int ARC_CENTER_X = CONTENT_MIDDLE;
-	private static final int ARC_CENTER_Y = 78;
-	private static final int ARC_RADIUS = 40;
+	private static final int ARC_CENTER_X = (CONTENT_LEFT + CONTENT_RIGHT) / 2;
+	private static final int ARC_CENTER_Y = 74;
+	private static final int ARC_RADIUS = 38;
 	private static final int ARC_THICKNESS = 7;
-	private static final int KD_Y = 56;
-	private static final int KD_LABEL_Y = 80;
-	private static final int DIVIDER_Y = 112;
-	private static final int STAT_ROW_1_Y = 116;
-	private static final int STAT_ROW_2_Y = 148;
-	private static final int STAT_COLUMN_2_X = CONTENT_LEFT + 184;
+	private static final int KD_Y = 64;
+	private static final int KD_LABEL_Y = 88;
+	private static final int GRID_TOP = 124;
+	private static final int CELL_GAP = 121;
+	private static final int CELL_WIDTH = 103;
 
 	private static final int BG_LEFT = 0xFF0B1015;
 	private static final int BG_RIGHT = 0xFF0E151A;
@@ -56,13 +57,14 @@ public class ProfileScreen extends Screen {
 	private static final int TEXT_COLOR = 0xFFFFFFFF;
 	private static final int LABEL_COLOR = 0xFF8C99A5;
 	private static final int KILL_COLOR = 0xFFE3B341;
+	private static final int DEATH_COLOR = 0xFF5AA9E6;
 	private static final int GOOD_COLOR = 0xFF3FCB7E;
 	private static final int TRACK_COLOR = 0xFF1C2830;
 	private static final int WARN_COLOR = 0xFFFF6B6B;
 	private static final int HINT_COLOR = 0xFF55606B;
 
 	// Анимация: окно проявляется и чуть выезжает, строки появляются по очереди,
-	// цифры плавно досчитываются от нуля, дуга заполняется с двух сторон.
+	// цифры плавно досчитываются от нуля.
 	private static final long WINDOW_FADE_MS = 380L;
 	private static final long CONTENT_FADE_MS = 320L;
 	private static final long COUNT_MS = 850L;
@@ -275,7 +277,7 @@ public class ProfileScreen extends Screen {
 		renderNames(context, x, y, now);
 		renderRating(context, x, y, now);
 		renderStats(context, x, y, now);
-		renderExtraLeft(context, x, y, contentAlpha(now, 4));
+		renderExtra(context, x, y, contentAlpha(now, 4));
 	}
 
 	private void renderAvatar(DrawContext context, int x, int y, float alpha) {
@@ -317,36 +319,29 @@ public class ProfileScreen extends Screen {
 
 		String bottom = fit(this.data.bottomName(), LEFT_WIDTH - 14, 1.0F);
 		centeredText(context, bottom, centerX, y + BOTTOM_NAME_Y, 1.0F, LABEL_COLOR, alpha);
+
+		centeredText(context, "с " + this.data.registeredDateText(), centerX, y + REGISTERED_Y, 1.0F, LABEL_COLOR, alpha);
 	}
 
-	/** Клан и страна — компактной строкой под ником, дата регистрации переехала вправо. */
-	private void renderExtraLeft(DrawContext context, int x, int y, float alpha) {
-		int centerX = x + LEFT_WIDTH / 2;
-		int rowY = y + EXTRA_LEFT_Y;
+	/** Клан и страна — отдельная строка внизу правой колонки, не под ником. */
+	private void renderExtra(DrawContext context, int x, int y, float alpha) {
+		int rowY = y + EXTRA_Y;
 
 		if (this.extra == null) {
-			centeredText(context, "нет данных о клане", centerX, rowY, 1.0F, HINT_COLOR, alpha);
+			text(context, "клан и страна не найдены", x + CONTENT_LEFT, rowY, 1.0F, HINT_COLOR, alpha);
 			return;
 		}
 
+		int cursor = x + CONTENT_LEFT;
 		String country = this.extra.countryCode();
-		String clan = this.extra.hasClan() ? this.extra.clanText() : "без клана";
-		int chipWidth = country == null ? 0 : this.textRenderer.getWidth(country) + 7;
-		int gap = country == null ? 0 : 6;
-		int clanWidth = this.textRenderer.getWidth(clan);
-		int totalWidth = chipWidth + gap + clanWidth;
-		if (totalWidth > LEFT_WIDTH - 14) {
-			clan = fit(clan, Math.max(24, LEFT_WIDTH - 14 - chipWidth - gap), 1.0F);
-			clanWidth = this.textRenderer.getWidth(clan);
-			totalWidth = chipWidth + gap + clanWidth;
-		}
-
-		int cursor = centerX - totalWidth / 2;
 		if (country != null) {
+			int chipWidth = this.textRenderer.getWidth(country) + 7;
 			context.fill(cursor, rowY - 2, cursor + chipWidth, rowY + 11, withAlpha(0xFF1B2733, alpha));
 			text(context, country, cursor + 3, rowY, 1.0F, 0xFFB9C6D2, alpha);
-			cursor += chipWidth + gap;
+			cursor += chipWidth + 6;
 		}
+
+		String clan = fit(this.extra.clanText(), Math.max(24, x + CONTENT_RIGHT - cursor), 1.0F);
 		text(context, clan, cursor, rowY, 1.0F, this.extra.hasClan() ? KILL_COLOR : HINT_COLOR, alpha);
 	}
 
@@ -356,134 +351,86 @@ public class ProfileScreen extends Screen {
 		float alpha = contentAlpha(now, 2);
 		float count = countProgress(now);
 
-		// Дуга целиком — все убийства и смерти: слева зелёным убийства, справа красным смерти.
-		arcRange(context, centerX, centerY, ARC_RADIUS, ARC_THICKNESS, 180.0F, 360.0F, TRACK_COLOR, alpha);
-
-		long total = this.data.kills() + this.data.deaths();
-		float boundary = total <= 0 ? 270.0F
-				: 180.0F + 180.0F * (this.data.kills() / (float) total);
-		// Заполнение идёт с двух концов навстречу друг другу.
-		arcRange(context, centerX, centerY, ARC_RADIUS, ARC_THICKNESS,
-				180.0F, 180.0F + (boundary - 180.0F) * count, GOOD_COLOR, alpha);
-		arcRange(context, centerX, centerY, ARC_RADIUS, ARC_THICKNESS,
-				360.0F - (360.0F - boundary) * count, 360.0F, WARN_COLOR, alpha);
+		// Полная дуга — фон, зелёная часть — доля K/D от 2.0. Дуга тоже заполняется плавно.
+		arc(context, centerX, centerY, ARC_RADIUS, ARC_THICKNESS, 360.0F, TRACK_COLOR, alpha);
+		float fraction = (float) Math.max(0.04, Math.min(1.0, this.data.kd() * count / 2.0));
+		arc(context, centerX, centerY, ARC_RADIUS, ARC_THICKNESS, 180.0F + 180.0F * fraction, GOOD_COLOR, alpha);
 
 		String kd = String.format(Locale.ROOT, "%.2f", this.data.kd() * count);
 		centeredText(context, kd, centerX, y + KD_Y, 2.5F, TEXT_COLOR, alpha);
 		centeredText(context, "K/D", centerX, y + KD_LABEL_Y, 1.0F, LABEL_COLOR, alpha);
 
-		// Слева зелёным — убийства, справа красным — смерти.
+		// По краям дуги — убийства и смерти.
 		String kills = Long.toString(Math.round(this.data.kills() * count));
-		text(context, kills, x + CONTENT_LEFT, y + 46, 1.5F, GOOD_COLOR, alpha);
-		text(context, "УБИЙСТВА", x + CONTENT_LEFT, y + 64, 1.0F, GOOD_COLOR, alpha);
+		text(context, kills, x + CONTENT_LEFT, y + 50, 1.5F, KILL_COLOR, alpha);
+		text(context, "УБИЙСТВА", x + CONTENT_LEFT, y + 70, 1.0F, LABEL_COLOR, alpha);
 
 		String deaths = Long.toString(Math.round(this.data.deaths() * count));
-		text(context, deaths, x + CONTENT_RIGHT - scaledWidth(deaths, 1.5F), y + 46, 1.5F, WARN_COLOR, alpha);
-		text(context, "СМЕРТИ", x + CONTENT_RIGHT - scaledWidth("СМЕРТИ", 1.0F), y + 64, 1.0F, WARN_COLOR, alpha);
+		text(context, deaths, x + CONTENT_RIGHT - scaledWidth(deaths, 1.5F), y + 50, 1.5F, DEATH_COLOR, alpha);
+		text(context, "СМЕРТИ", x + CONTENT_RIGHT - scaledWidth("СМЕРТИ", 1.0F), y + 70, 1.0F, LABEL_COLOR, alpha);
 
-		context.fill(x + CONTENT_LEFT, y + DIVIDER_Y, x + CONTENT_RIGHT, y + DIVIDER_Y + 1, withAlpha(DIVIDER, alpha));
+		context.fill(x + CONTENT_LEFT, y + 112, x + CONTENT_RIGHT, y + 113, withAlpha(DIVIDER, alpha));
 	}
 
 	private void renderStats(DrawContext context, int x, int y, long now) {
 		float alpha = contentAlpha(now, 3);
 		float count = countProgress(now);
 
-		// Вертикальный разделитель между столбцами.
-		context.fill(x + CONTENT_MIDDLE, y + STAT_ROW_1_Y - 2, x + CONTENT_MIDDLE + 1, y + 174,
-				withAlpha(DIVIDER, alpha));
-
-		stat(context, x + CONTENT_LEFT, y + STAT_ROW_1_Y, "ТОЧНОСТЬ",
-				String.format(Locale.ROOT, "%.1f %%", this.data.accuracyPercent() * count),
-				GOOD_COLOR, alpha);
-		stat(context, x + STAT_COLUMN_2_X, y + STAT_ROW_1_Y, "СРЕДНИЙ УРОН",
-				String.format(Locale.ROOT, "%.1f", this.data.averageDamage() * count),
-				KILL_COLOR, alpha);
-
-		long shownMinutes = Math.round(this.data.playtimeMinutes() * count);
-		stat(context, x + CONTENT_LEFT, y + STAT_ROW_2_Y, "ВРЕМЯ В ИГРЕ",
-				playtimeText(shownMinutes), TEXT_COLOR, alpha);
-		stat(context, x + STAT_COLUMN_2_X, y + STAT_ROW_2_Y, "РЕГИСТРАЦИЯ",
-				this.data.registeredDateText(), TEXT_COLOR, alpha);
+		cell(context, x + CONTENT_LEFT, y + GRID_TOP,
+				Long.toString(Math.round(this.data.shots() * count)), "ВЫСТРЕЛЫ", KILL_COLOR, alpha);
+		cell(context, x + CONTENT_LEFT + CELL_GAP, y + GRID_TOP,
+				Long.toString(Math.round(this.data.damage() * count)), "УРОН", DEATH_COLOR, alpha);
+		cell(context, x + CONTENT_LEFT + CELL_GAP * 2, y + GRID_TOP,
+				String.format(Locale.ROOT, "%.1f ч", this.data.playtimeHours() * count), "ЧАСЫ В ИГРЕ", GOOD_COLOR, alpha);
 	}
 
-	private void stat(DrawContext context, int x, int y, String label, String value, int valueColor, float alpha) {
-		text(context, label, x, y, 1.0F, LABEL_COLOR, alpha);
-		text(context, value, x, y + 11, 1.5F, valueColor, alpha);
-	}
-
-	/** До часа показываем минуты, после — часы с десятыми. */
-	private static String playtimeText(long minutes) {
-		if (minutes < 60) {
-			return minutes + " мин";
-		}
-		return String.format(Locale.ROOT, "%.1f ч", minutes / 60.0);
+	private void cell(DrawContext context, int x, int y, String value, String label, int color, float alpha) {
+		text(context, value, x, y, 2.0F, TEXT_COLOR, alpha);
+		text(context, label, x, y + 22, 1.0F, color, alpha);
+		context.fill(x, y + 34, x + CELL_WIDTH, y + 36, withAlpha(color & 0x66FFFFFF, alpha));
 	}
 
 	/**
-	 * Дуга в верхней половине круга между двумя углами (180° — слева, 270° — сверху,
-	 * 360° — справа). Рисуется сплошными полосами по строкам, без «лесенки» на краях.
+	 * Дуга в верхней половине круга: от 180° слева до toDegrees по часовой стрелке.
+	 * Рисуется сплошными полосами по строкам, поэтому нет дырок и «лесенки» на краях.
 	 */
-	private void arcRange(DrawContext context, int centerX, int centerY, int radius, int thickness,
-			float fromDeg, float toDeg, int color, float alpha) {
-		if (toDeg - fromDeg < 0.1F) {
-			return;
-		}
-		fromDeg = Math.max(180.0F, fromDeg);
-		toDeg = Math.min(360.0F, toDeg);
-		if (toDeg - fromDeg < 0.1F) {
-			return;
-		}
-
-		// На 270° тангенс меняет знак — режем дугу, чтобы клип считался корректно.
-		if (fromDeg < 270.0F && toDeg > 270.0F) {
-			arcRange(context, centerX, centerY, radius, thickness, fromDeg, 270.0F, color, alpha);
-			arcRange(context, centerX, centerY, radius, thickness, 270.0F, toDeg, color, alpha);
-			return;
-		}
-
+	private void arc(DrawContext context, int centerX, int centerY, int radius, int thickness,
+			float toDegrees, int color, float alpha) {
 		int innerRadius = Math.max(0, radius - thickness);
+		boolean full = toDegrees >= 359.5F;
+		double tanEnd = full ? 0.0 : Math.tan(Math.toRadians(toDegrees));
 		int fillColor = withAlpha(color, alpha);
-		boolean hasLower = fromDeg > 180.25F;
-		boolean hasUpper = toDeg < 359.75F;
-		double lowerTan = hasLower ? Math.tan(Math.toRadians(fromDeg)) : 0.0;
-		double upperTan = hasUpper ? Math.tan(Math.toRadians(toDeg)) : 0.0;
 
 		for (int offsetY = -radius; offsetY <= 0; offsetY++) {
 			double rowOffset = offsetY;
 			double outerSquared = (double) radius * radius - rowOffset * rowOffset;
 			int outerHalf = (int) Math.floor(Math.sqrt(Math.max(0.0, outerSquared))) + 1;
+			int left = centerX - outerHalf;
+			int right = centerX + outerHalf;
 
-			int clipLeft = Integer.MIN_VALUE;
-			int clipRight = Integer.MAX_VALUE;
-			if (hasLower) {
-				clipLeft = Math.abs(fromDeg - 270.0F) < 0.25F
-						? centerX
-						: centerX + (int) Math.floor(rowOffset / lowerTan);
+			if (!full) {
+				// Точка, где луч под toDegrees пересекает эту строку.
+				right = Math.min(right, centerX + (int) Math.floor(rowOffset / tanEnd));
 			}
-			if (hasUpper) {
-				clipRight = Math.abs(toDeg - 270.0F) < 0.25F
-						? centerX
-						: centerX + (int) Math.floor(rowOffset / upperTan);
+			if (left > right) {
+				continue;
 			}
 
 			int rowY = centerY + offsetY;
 			if (innerRadius > 0 && Math.abs(rowOffset) < innerRadius) {
 				double innerSquared = (double) innerRadius * innerRadius - rowOffset * rowOffset;
 				int innerHalf = (int) Math.floor(Math.sqrt(Math.max(0.0, innerSquared)));
-				fillSpan(context, centerX - outerHalf, centerX - innerHalf, clipLeft, clipRight, rowY, fillColor);
-				fillSpan(context, centerX + innerHalf, centerX + outerHalf, clipLeft, clipRight, rowY, fillColor);
+				int leftEnd = Math.min(right, centerX - innerHalf);
+				if (left <= leftEnd) {
+					context.fill(left, rowY, leftEnd, rowY + 1, fillColor);
+				}
+				int rightStart = Math.max(left, centerX + innerHalf);
+				if (rightStart <= right) {
+					context.fill(rightStart, rowY, right, rowY + 1, fillColor);
+				}
 			} else {
-				fillSpan(context, centerX - outerHalf, centerX + outerHalf, clipLeft, clipRight, rowY, fillColor);
+				context.fill(left, rowY, right, rowY + 1, fillColor);
 			}
-		}
-	}
-
-	private void fillSpan(DrawContext context, int left, int right, int clipLeft, int clipRight,
-			int rowY, int color) {
-		int from = Math.max(left, clipLeft);
-		int to = Math.min(right, clipRight);
-		if (from < to) {
-			context.fill(from, rowY, to, rowY + 1, color);
 		}
 	}
 
@@ -543,7 +490,7 @@ public class ProfileScreen extends Screen {
 		}
 		float progress = MathHelper.clamp(
 				(now - this.readyTimeMs - index * STAGGER_MS) / (float) CONTENT_FADE_MS, 0.0F, 1.0F);
-		return easeOutCubic(progress) * this.windowAlpha;
+		return easeOutCubic(progress);
 	}
 
 	private static float easeOutCubic(float t) {
