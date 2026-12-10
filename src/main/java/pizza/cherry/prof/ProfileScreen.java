@@ -4,16 +4,16 @@ import java.io.ByteArrayInputStream;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.font.TextRenderer;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.text.Text;
-import net.minecraft.util.Identifier;
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.util.Mth;
 
 /**
  * Окно профиля в виде карточки игрока: фото и PRIME слева, дуга
@@ -94,7 +94,7 @@ public class ProfileScreen extends Screen {
 	}
 
 	public ProfileScreen(String nickname) {
-		super(Text.literal("Профиль " + nickname));
+		super(Component.literal("Профиль " + nickname));
 		this.requestedName = nickname;
 	}
 
@@ -110,8 +110,8 @@ public class ProfileScreen extends Screen {
 	private void startLoading() {
 		CherryProfileClient.LOGGER.info("Профиль {}: начинаю загрузку с cherry.pizza", this.requestedName);
 		ProfileApi.load(this.requestedName,
-				profile -> MinecraftClient.getInstance().execute(() -> {
-					if (MinecraftClient.getInstance().currentScreen != this) {
+				profile -> Minecraft.getInstance().execute(() -> {
+					if (Minecraft.getInstance().screen != this) {
 						CherryProfileClient.LOGGER.info("Профиль {}: окно уже закрыто, данные отброшены",
 								this.requestedName);
 						return;
@@ -127,9 +127,9 @@ public class ProfileScreen extends Screen {
 					requestAvatar(profile.avatarUrl());
 					loadExtra();
 				}),
-				error -> MinecraftClient.getInstance().execute(() -> {
+				error -> Minecraft.getInstance().execute(() -> {
 					CherryProfileClient.LOGGER.warn("Профиль {}: ошибка загрузки — {}", this.requestedName, error);
-					if (MinecraftClient.getInstance().currentScreen != this) {
+					if (Minecraft.getInstance().screen != this) {
 						return;
 					}
 					this.errorMessage = error;
@@ -140,8 +140,8 @@ public class ProfileScreen extends Screen {
 	/** Клан и страна приходят с другого сайта — грузим их отдельно, чтобы не тормозить окно. */
 	private void loadExtra() {
 		Cm2Api.load(this.requestedName,
-				value -> MinecraftClient.getInstance().execute(() -> {
-					if (MinecraftClient.getInstance().currentScreen != this) {
+				value -> Minecraft.getInstance().execute(() -> {
+					if (Minecraft.getInstance().screen != this) {
 						return;
 					}
 					this.extra = value;
@@ -170,7 +170,7 @@ public class ProfileScreen extends Screen {
 		}
 
 		ProfileApi.loadImage(url,
-				bytes -> MinecraftClient.getInstance().execute(() -> applyAvatar(bytes)),
+				bytes -> Minecraft.getInstance().execute(() -> applyAvatar(bytes)),
 				error -> CherryProfileClient.LOGGER.warn("Профиль {}: аватар не загружен — {}",
 						this.requestedName, error));
 	}
@@ -194,13 +194,13 @@ public class ProfileScreen extends Screen {
 			}
 
 			if (this.avatarId != null) {
-				MinecraftClient.getInstance().getTextureManager().destroyTexture(this.avatarId);
+				Minecraft.getInstance().getTextureManager().release(this.avatarId);
 				this.avatarId = null;
 			}
 
-			Identifier id = Identifier.of(CherryProfileClient.MOD_ID, "avatar/" + TEXTURE_COUNTER.incrementAndGet());
-			MinecraftClient.getInstance().getTextureManager()
-					.registerTexture(id, new NativeImageBackedTexture(() -> "cherryprof-avatar", image));
+			Identifier id = Identifier.fromNamespaceAndPath(CherryProfileClient.MOD_ID, "avatar/" + TEXTURE_COUNTER.incrementAndGet());
+			Minecraft.getInstance().getTextureManager()
+					.register(id, new DynamicTexture(() -> "cherryprof-avatar", image));
 
 			this.avatarWidth = imageWidth;
 			this.avatarHeight = imageHeight;
@@ -213,11 +213,11 @@ public class ProfileScreen extends Screen {
 	}
 
 	@Override
-	public void render(DrawContext context, int mouseX, int mouseY, float deltaTicks) {
+	public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
 		long now = System.currentTimeMillis();
 
 		// Плавное появление: затемнение и карточка проявляются, карточка чуть выезжает снизу.
-		float fade = easeOutCubic(MathHelper.clamp(
+		float fade = easeOutCubic(Mth.clamp(
 				(now - this.openTimeMs) / (float) WINDOW_FADE_MS, 0.0F, 1.0F));
 		this.windowAlpha = fade;
 
@@ -239,7 +239,7 @@ public class ProfileScreen extends Screen {
 		text(context, hint, x + CONTENT_RIGHT - scaledWidth(hint, 1.0F), y + 184, 1.0F, HINT_COLOR);
 	}
 
-	private void renderCard(DrawContext context, int x, int y) {
+	private void renderCard(GuiGraphicsExtractor context, int x, int y) {
 		// Тень, фон и рамка карточки.
 		context.fill(x + 2, y + 2, x + PANEL_WIDTH + 2, y + PANEL_HEIGHT + 2, a(0x66000000));
 		context.fill(x, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, a(BG_RIGHT));
@@ -258,19 +258,19 @@ public class ProfileScreen extends Screen {
 		context.fill(x + CONTENT_LEFT, y + 26, x + CONTENT_RIGHT, y + 27, a(DIVIDER));
 	}
 
-	private void renderLoading(DrawContext context, int x, int y) {
+	private void renderLoading(GuiGraphicsExtractor context, int x, int y) {
 		String line = "Загрузка профиля " + this.requestedName + "…";
 		centeredText(context, line, x + PANEL_WIDTH / 2, y + PANEL_HEIGHT / 2 - 4, 1.0F, LABEL_COLOR);
 	}
 
-	private void renderError(DrawContext context, int x, int y) {
+	private void renderError(GuiGraphicsExtractor context, int x, int y) {
 		String title = "Не удалось открыть профиль";
 		centeredText(context, title, x + PANEL_WIDTH / 2, y + PANEL_HEIGHT / 2 - 24, 1.0F, WARN_COLOR);
 		centeredText(context, this.errorMessage, x + PANEL_WIDTH / 2, y + PANEL_HEIGHT / 2 - 4, 1.0F, LABEL_COLOR);
 		centeredText(context, "/profile <nickname>", x + PANEL_WIDTH / 2, y + PANEL_HEIGHT / 2 + 18, 1.0F, HINT_COLOR);
 	}
 
-	private void renderProfile(DrawContext context, int x, int y, long now) {
+	private void renderProfile(GuiGraphicsExtractor context, int x, int y, long now) {
 		renderAvatar(context, x, y, contentAlpha(now, 0));
 		renderNames(context, x, y, now);
 		renderRating(context, x, y, now);
@@ -278,7 +278,7 @@ public class ProfileScreen extends Screen {
 		renderExtraLeft(context, x, y, contentAlpha(now, 4));
 	}
 
-	private void renderAvatar(DrawContext context, int x, int y, float alpha) {
+	private void renderAvatar(GuiGraphicsExtractor context, int x, int y, float alpha) {
 		int boxX = x + AVATAR_X;
 		int boxY = y + AVATAR_Y;
 
@@ -290,7 +290,7 @@ public class ProfileScreen extends Screen {
 			float sourceU = (this.avatarWidth - sourceSize) / 2.0F;
 			float sourceV = (this.avatarHeight - sourceSize) / 2.0F;
 
-			context.drawTexture(RenderPipelines.GUI_TEXTURED, this.avatarId, boxX, boxY, sourceU, sourceV,
+			context.blit(RenderPipelines.GUI_TEXTURED, this.avatarId, boxX, boxY, sourceU, sourceV,
 					AVATAR_SIZE, AVATAR_SIZE, sourceSize, sourceSize,
 					this.avatarWidth, this.avatarHeight, withAlpha(0xFFFFFFFF, alpha));
 		} else {
@@ -298,14 +298,14 @@ public class ProfileScreen extends Screen {
 		}
 	}
 
-	private void renderNames(DrawContext context, int x, int y, long now) {
+	private void renderNames(GuiGraphicsExtractor context, int x, int y, long now) {
 		int centerX = x + LEFT_WIDTH / 2;
 		float alpha = contentAlpha(now, 1);
 
 		// Плашка PRIME прямо под фотографией.
 		if (this.data.prime()) {
 			String label = "PRIME";
-			int chipWidth = this.textRenderer.getWidth(label) + 10;
+			int chipWidth = this.font.width(label) + 10;
 			int chipX = centerX - chipWidth / 2;
 			context.fill(chipX, y + PRIME_Y, chipX + chipWidth, y + PRIME_Y + 13, withAlpha(0xFF2B2210, alpha));
 			context.fill(chipX, y + PRIME_Y + 12, chipX + chipWidth, y + PRIME_Y + 13, withAlpha(KILL_COLOR, alpha));
@@ -320,7 +320,7 @@ public class ProfileScreen extends Screen {
 	}
 
 	/** Клан и страна — компактной строкой под ником, дата регистрации переехала вправо. */
-	private void renderExtraLeft(DrawContext context, int x, int y, float alpha) {
+	private void renderExtraLeft(GuiGraphicsExtractor context, int x, int y, float alpha) {
 		int centerX = x + LEFT_WIDTH / 2;
 		int rowY = y + EXTRA_LEFT_Y;
 
@@ -331,13 +331,13 @@ public class ProfileScreen extends Screen {
 
 		String country = this.extra.countryCode();
 		String clan = this.extra.hasClan() ? this.extra.clanText() : "без клана";
-		int chipWidth = country == null ? 0 : this.textRenderer.getWidth(country) + 7;
+		int chipWidth = country == null ? 0 : this.font.width(country) + 7;
 		int gap = country == null ? 0 : 6;
-		int clanWidth = this.textRenderer.getWidth(clan);
+		int clanWidth = this.font.width(clan);
 		int totalWidth = chipWidth + gap + clanWidth;
 		if (totalWidth > LEFT_WIDTH - 14) {
 			clan = fit(clan, Math.max(24, LEFT_WIDTH - 14 - chipWidth - gap), 1.0F);
-			clanWidth = this.textRenderer.getWidth(clan);
+			clanWidth = this.font.width(clan);
 			totalWidth = chipWidth + gap + clanWidth;
 		}
 
@@ -350,7 +350,7 @@ public class ProfileScreen extends Screen {
 		text(context, clan, cursor, rowY, 1.0F, this.extra.hasClan() ? KILL_COLOR : HINT_COLOR, alpha);
 	}
 
-	private void renderRating(DrawContext context, int x, int y, long now) {
+	private void renderRating(GuiGraphicsExtractor context, int x, int y, long now) {
 		int centerX = x + ARC_CENTER_X;
 		int centerY = y + ARC_CENTER_Y;
 		float alpha = contentAlpha(now, 2);
@@ -384,7 +384,7 @@ public class ProfileScreen extends Screen {
 		context.fill(x + CONTENT_LEFT, y + DIVIDER_Y, x + CONTENT_RIGHT, y + DIVIDER_Y + 1, withAlpha(DIVIDER, alpha));
 	}
 
-	private void renderStats(DrawContext context, int x, int y, long now) {
+	private void renderStats(GuiGraphicsExtractor context, int x, int y, long now) {
 		float alpha = contentAlpha(now, 3);
 		float count = countProgress(now);
 
@@ -406,7 +406,7 @@ public class ProfileScreen extends Screen {
 				this.data.registeredDateText(), TEXT_COLOR, alpha);
 	}
 
-	private void stat(DrawContext context, int x, int y, String label, String value, int valueColor, float alpha) {
+	private void stat(GuiGraphicsExtractor context, int x, int y, String label, String value, int valueColor, float alpha) {
 		text(context, label, x, y, 1.0F, LABEL_COLOR, alpha);
 		text(context, value, x, y + 11, 1.5F, valueColor, alpha);
 	}
@@ -423,7 +423,7 @@ public class ProfileScreen extends Screen {
 	 * Дуга в верхней половине круга между двумя углами (180° — слева, 270° — сверху,
 	 * 360° — справа). Рисуется сплошными полосами по строкам, без «лесенки» на краях.
 	 */
-	private void arcRange(DrawContext context, int centerX, int centerY, int radius, int thickness,
+	private void arcRange(GuiGraphicsExtractor context, int centerX, int centerY, int radius, int thickness,
 			float fromDeg, float toDeg, int color, float alpha) {
 		if (toDeg - fromDeg < 0.1F) {
 			return;
@@ -478,7 +478,7 @@ public class ProfileScreen extends Screen {
 		}
 	}
 
-	private void fillSpan(DrawContext context, int left, int right, int clipLeft, int clipRight,
+	private void fillSpan(GuiGraphicsExtractor context, int left, int right, int clipLeft, int clipRight,
 			int rowY, int color) {
 		int from = Math.max(left, clipLeft);
 		int to = Math.min(right, clipRight);
@@ -487,41 +487,41 @@ public class ProfileScreen extends Screen {
 		}
 	}
 
-	private void text(DrawContext context, String text, int x, int y, float scale, int color) {
+	private void text(GuiGraphicsExtractor context, String text, int x, int y, float scale, int color) {
 		text(context, text, x, y, scale, color, this.windowAlpha);
 	}
 
-	private void text(DrawContext context, String text, int x, int y, float scale, int color, float alpha) {
-		context.getMatrices().pushMatrix();
-		context.getMatrices().translate(x, y);
-		context.getMatrices().scale(scale, scale);
-		context.drawTextWithShadow(this.textRenderer, text, 0, 0, withAlpha(color, alpha));
-		context.getMatrices().popMatrix();
+	private void text(GuiGraphicsExtractor context, String text, int x, int y, float scale, int color, float alpha) {
+		context.pose().pushMatrix();
+		context.pose().translate(x, y);
+		context.pose().scale(scale, scale);
+		context.text(this.font, text, 0, 0, withAlpha(color, alpha), true);
+		context.pose().popMatrix();
 	}
 
-	private void centeredText(DrawContext context, String text, int centerX, int y, float scale, int color) {
+	private void centeredText(GuiGraphicsExtractor context, String text, int centerX, int y, float scale, int color) {
 		centeredText(context, text, centerX, y, scale, color, this.windowAlpha);
 	}
 
-	private void centeredText(DrawContext context, String text, int centerX, int y, float scale, int color,
+	private void centeredText(GuiGraphicsExtractor context, String text, int centerX, int y, float scale, int color,
 			float alpha) {
 		text(context, text, centerX - scaledWidth(text, scale) / 2, y, scale, color, alpha);
 	}
 
 	private int scaledWidth(String text, float scale) {
-		return Math.round(this.textRenderer.getWidth(text) * scale);
+		return Math.round(this.font.width(text) * scale);
 	}
 
 	/** Обрезает текст, чтобы он влез в колонку. */
 	private String fit(String text, int maxWidth, float scale) {
-		TextRenderer renderer = this.textRenderer;
-		if (renderer.getWidth(text) * scale <= maxWidth) {
+		Font renderer = this.font;
+		if (renderer.width(text) * scale <= maxWidth) {
 			return text;
 		}
 		String ellipsis = "…";
-		int limit = Math.round(maxWidth / scale) - renderer.getWidth(ellipsis);
+		int limit = Math.round(maxWidth / scale) - renderer.width(ellipsis);
 		String cut = text;
-		while (!cut.isEmpty() && renderer.getWidth(cut) > limit) {
+		while (!cut.isEmpty() && renderer.width(cut) > limit) {
 			cut = cut.substring(0, cut.length() - 1);
 		}
 		return cut + ellipsis;
@@ -532,7 +532,7 @@ public class ProfileScreen extends Screen {
 		if (this.readyTimeMs < 0L) {
 			return 0.0F;
 		}
-		return easeOutCubic(MathHelper.clamp(
+		return easeOutCubic(Mth.clamp(
 				(now - this.readyTimeMs) / (float) COUNT_MS, 0.0F, 1.0F));
 	}
 
@@ -541,7 +541,7 @@ public class ProfileScreen extends Screen {
 		if (this.readyTimeMs < 0L) {
 			return 0.0F;
 		}
-		float progress = MathHelper.clamp(
+		float progress = Mth.clamp(
 				(now - this.readyTimeMs - index * STAGGER_MS) / (float) CONTENT_FADE_MS, 0.0F, 1.0F);
 		return easeOutCubic(progress) * this.windowAlpha;
 	}
@@ -556,17 +556,17 @@ public class ProfileScreen extends Screen {
 	}
 
 	private static int withAlpha(int color, float alpha) {
-		int value = MathHelper.clamp((int) (((color >>> 24) & 0xFF) * alpha), 0, 255);
+		int value = Mth.clamp((int) (((color >>> 24) & 0xFF) * alpha), 0, 255);
 		return (value << 24) | (color & 0x00FFFFFF);
 	}
 
 	@Override
-	public void close() {
+	public void onClose() {
 		CherryProfileClient.LOGGER.info("Профиль {}: окно закрыто", this.requestedName);
 		if (this.avatarId != null) {
-			MinecraftClient.getInstance().getTextureManager().destroyTexture(this.avatarId);
+			Minecraft.getInstance().getTextureManager().release(this.avatarId);
 			this.avatarId = null;
 		}
-		super.close();
+		super.onClose();
 	}
 }
