@@ -34,7 +34,7 @@
 
 1. Поставь Fabric Loader для 1.21.11.
 2. Положи `fabric-api` в папку `mods`.
-3. Положи `cherry-profile-1.0.0.jar` в папку `mods`.
+3. Положи `cherry-profile-1.5.0.jar` в папку `mods`.
 4. Запусти игру.
 
 ## Как пользоваться
