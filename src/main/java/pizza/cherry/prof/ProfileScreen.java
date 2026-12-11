@@ -16,7 +16,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 
 /**
- * Окно профиля в виде карточки игрока: фото и PRIME слева, дуга
+ * Окно профиля в виде карточки игрока: фото и плашка статуса слева, дуга
  * «убийства/смерти» с K/D по центру, ниже — два столбца статистики.
  */
 public class ProfileScreen extends Screen {
@@ -25,7 +25,7 @@ public class ProfileScreen extends Screen {
 	private static final int LEFT_WIDTH = 140;
 	private static final int PADDING = 16;
 
-	// Левая колонка: фото, плашка PRIME, имена и клан со страной.
+	// Левая колонка: фото, плашка статуса, имена и клан со страной.
 	private static final int AVATAR_SIZE = 110;
 	private static final int AVATAR_X = 15;
 	private static final int AVATAR_Y = 12;
@@ -120,9 +120,10 @@ public class ProfileScreen extends Screen {
 					this.state = State.READY;
 					this.readyTimeMs = System.currentTimeMillis();
 					CherryProfileClient.LOGGER.info(
-							"Профиль {}: загружен — верхний ник '{}', нижний ник '{}', kill {}, death {}, playtime {} мин, регистрация {}, аватар {}",
-							this.requestedName, profile.topName(), profile.bottomName(), profile.kills(),
-							profile.deaths(), profile.playtimeMinutes(), profile.registeredDateText(),
+							"Профиль {}: загружен — верхний ник '{}', нижний ник '{}', тип {}, плашка '{}', kill {}, death {}, playtime {} мин, регистрация {}, аватар {}",
+							this.requestedName, profile.topName(), profile.bottomName(), profile.accountType(),
+							profile.badgeText(), profile.kills(), profile.deaths(), profile.playtimeMinutes(),
+							profile.registeredDateText(),
 							profile.avatarUrl() == null ? "нет" : profile.avatarUrl());
 					requestAvatar(profile.avatarUrl());
 					loadExtra();
@@ -302,14 +303,14 @@ public class ProfileScreen extends Screen {
 		int centerX = x + LEFT_WIDTH / 2;
 		float alpha = contentAlpha(now, 1);
 
-		// Плашка PRIME прямо под фотографией.
-		if (this.data.prime()) {
-			String label = "PRIME";
-			int chipWidth = this.font.width(label) + 10;
+		// Плашка прямо под фотографией: PRIME, MODERATOR или ADMIN — как на сайте.
+		String badge = this.data.badgeText();
+		if (badge != null) {
+			int chipWidth = this.font.width(badge) + 10;
 			int chipX = centerX - chipWidth / 2;
 			context.fill(chipX, y + PRIME_Y, chipX + chipWidth, y + PRIME_Y + 13, withAlpha(0xFF2B2210, alpha));
 			context.fill(chipX, y + PRIME_Y + 12, chipX + chipWidth, y + PRIME_Y + 13, withAlpha(KILL_COLOR, alpha));
-			centeredText(context, label, centerX, y + PRIME_Y + 3, 1.0F, KILL_COLOR, alpha);
+			centeredText(context, badge, centerX, y + PRIME_Y + 3, 1.0F, KILL_COLOR, alpha);
 		}
 
 		String top = fit(this.data.topName(), LEFT_WIDTH - 14, 2.0F);

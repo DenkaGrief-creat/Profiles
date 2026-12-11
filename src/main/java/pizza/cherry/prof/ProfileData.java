@@ -10,6 +10,7 @@ import java.util.Locale;
  *
  * @param nickname        никнейм аккаунта в нижнем регистре (как хранит сайт)
  * @param displayName     отображаемый никнейм ("верхний"), может быть null
+ * @param accountType     тип аккаунта с сайта: DEFAULT, MODERATOR или ADMIN
  * @param kills           статистика "kill"
  * @param deaths          статистика "death"
  * @param shots           статистика "shoot"
@@ -22,6 +23,7 @@ public record ProfileData(
 		String accountId,
 		String nickname,
 		String displayName,
+		String accountType,
 		boolean prime,
 		long kills,
 		long deaths,
@@ -45,6 +47,21 @@ public record ProfileData(
 	/** "Верхний" никнейм — то, что сайт показывает над профилем. */
 	public String topName() {
 		return displayName == null || displayName.isBlank() ? nickname : displayName;
+	}
+
+	/**
+	 * Текст плашки под фото. Сайт показывает её только у prime-аккаунтов:
+	 * у модераторов и админов вместо PRIME выводится тип аккаунта.
+	 */
+	public String badgeText() {
+		if (!prime) {
+			return null;
+		}
+		if (accountType != null && !accountType.isBlank()
+				&& !"DEFAULT".equalsIgnoreCase(accountType)) {
+			return accountType.toUpperCase(Locale.ROOT);
+		}
+		return "PRIME";
 	}
 
 	/** "Нижний" никнейм — логин аккаунта. */

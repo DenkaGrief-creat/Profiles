@@ -33,6 +33,7 @@ public final class ProfileApi {
 			    id
 			    nickname
 			    displayName
+			    type
 			    prime
 			    mailSha256
 			    createdAt
@@ -140,6 +141,7 @@ public final class ProfileApi {
 		String displayName = account.has("displayName") && !account.get("displayName").isJsonNull()
 				? account.get("displayName").getAsString() : null;
 		String id = optString(account, "id", "");
+		String accountType = optString(account, "type", "DEFAULT");
 		boolean prime = account.has("prime") && !account.get("prime").isJsonNull() && account.get("prime").getAsBoolean();
 
 		long kills = 0;
@@ -187,8 +189,8 @@ public final class ProfileApi {
 
 		String mailSha256 = optString(account, "mailSha256", "");
 
-		return new ProfileData(id, nickname, displayName, prime, kills, deaths, shots, damage, playtime,
-				registeredAt, mailSha256.isBlank() ? null : mailSha256);
+		return new ProfileData(id, nickname, displayName, accountType, prime, kills, deaths, shots, damage,
+				playtime, registeredAt, mailSha256.isBlank() ? null : mailSha256);
 	}
 
 	private static String optString(JsonObject object, String key, String fallback) {
