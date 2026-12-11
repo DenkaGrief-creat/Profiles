@@ -34,7 +34,7 @@
 
 1. Поставь Fabric Loader для 1.21.11.
 2. Положи `fabric-api` в папку `mods`.
-3. Положи `cherry-profile-1.5.0.jar` в папку `mods`.
+3. Положи `cherry-profile-1.2.0.jar` в папку `mods`.
 4. Запусти игру.
 
 ## Как пользоваться
@@ -83,7 +83,7 @@ cm2news, выкидывает повторы и мусор (строки с пр
 ./gradlew build
 ```
 
-Готовый мод лежит в `build/libs/cherry-profile-1.0.0.jar`. Нужен JDK 21.
+Готовый мод лежит в `build/libs/cherry-profile-1.2.0.jar`. Нужен JDK 21.
 
 ## Лицензия
 
