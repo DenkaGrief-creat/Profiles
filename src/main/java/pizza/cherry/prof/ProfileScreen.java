@@ -29,10 +29,11 @@ public class ProfileScreen extends Screen {
 	private static final int AVATAR_SIZE = 110;
 	private static final int AVATAR_X = 15;
 	private static final int AVATAR_Y = 12;
-	private static final int PRIME_Y = 126;
-	private static final int TOP_NAME_Y = 143;
-	private static final int BOTTOM_NAME_Y = 163;
-	private static final int EXTRA_LEFT_Y = 176;
+	private static final int REG_DATE_Y = 125;
+	private static final int PRIME_Y = 137;
+	private static final int TOP_NAME_Y = 153;
+	private static final int BOTTOM_NAME_Y = 172;
+	private static final int EXTRA_LEFT_Y = 183;
 
 	// Правая колонка: дуга и сетка статистики.
 	private static final int CONTENT_LEFT = LEFT_WIDTH + 12;
@@ -46,7 +47,8 @@ public class ProfileScreen extends Screen {
 	private static final int KD_LABEL_Y = 80;
 	private static final int DIVIDER_Y = 112;
 	private static final int STAT_ROW_1_Y = 116;
-	private static final int STAT_ROW_2_Y = 148;
+	private static final int STAT_ROW_2_Y = 143;
+	private static final int STAT_ROW_3_Y = 170;
 	private static final int STAT_COLUMN_2_X = CONTENT_LEFT + 184;
 
 	private static final int BG_LEFT = 0xFF0B1015;
@@ -303,7 +305,12 @@ public class ProfileScreen extends Screen {
 		int centerX = x + LEFT_WIDTH / 2;
 		float alpha = contentAlpha(now, 1);
 
-		// Плашка прямо под фотографией: PRIME, MODERATOR или ADMIN — как на сайте.
+		// Дата регистрации — прямо под фото.
+		String date = this.data.registeredDateText();
+		String dateLine = "—".equals(date) ? "дата неизвестна" : "с " + date;
+		centeredText(context, dateLine, centerX, y + REG_DATE_Y, 1.0F, HINT_COLOR, alpha);
+
+		// Плашка прямо под датой: PRIME, MODERATOR или ADMIN — как на сайте.
 		String badge = this.data.badgeText();
 		if (badge != null) {
 			int chipWidth = this.font.width(badge) + 10;
@@ -320,7 +327,7 @@ public class ProfileScreen extends Screen {
 		centeredText(context, bottom, centerX, y + BOTTOM_NAME_Y, 1.0F, LABEL_COLOR, alpha);
 	}
 
-	/** Клан и страна — компактной строкой под ником, дата регистрации переехала вправо. */
+	/** Клан и страна — компактной строкой под ником. */
 	private void renderExtraLeft(GuiGraphicsExtractor context, int x, int y, float alpha) {
 		int centerX = x + LEFT_WIDTH / 2;
 		int rowY = y + EXTRA_LEFT_Y;
@@ -390,21 +397,23 @@ public class ProfileScreen extends Screen {
 		float count = countProgress(now);
 
 		// Вертикальный разделитель между столбцами.
-		context.fill(x + CONTENT_MIDDLE, y + STAT_ROW_1_Y - 2, x + CONTENT_MIDDLE + 1, y + 174,
+		context.fill(x + CONTENT_MIDDLE, y + STAT_ROW_1_Y - 2, x + CONTENT_MIDDLE + 1, y + 194,
 				withAlpha(DIVIDER, alpha));
 
 		stat(context, x + CONTENT_LEFT, y + STAT_ROW_1_Y, "ТОЧНОСТЬ",
 				String.format(Locale.ROOT, "%.1f %%", this.data.accuracyPercent() * count),
 				GOOD_COLOR, alpha);
-		stat(context, x + STAT_COLUMN_2_X, y + STAT_ROW_1_Y, "СРЕДНИЙ УРОН",
-				String.format(Locale.ROOT, "%.1f", this.data.averageDamage() * count),
-				KILL_COLOR, alpha);
+		stat(context, x + STAT_COLUMN_2_X, y + STAT_ROW_1_Y, "НАНЕСЁННЫЙ УРОН",
+				formatCount(Math.round(this.data.damage() * count)), KILL_COLOR, alpha);
 
 		long shownMinutes = Math.round(this.data.playtimeMinutes() * count);
 		stat(context, x + CONTENT_LEFT, y + STAT_ROW_2_Y, "ВРЕМЯ В ИГРЕ",
 				playtimeText(shownMinutes), TEXT_COLOR, alpha);
-		stat(context, x + STAT_COLUMN_2_X, y + STAT_ROW_2_Y, "РЕГИСТРАЦИЯ",
-				this.data.registeredDateText(), TEXT_COLOR, alpha);
+		stat(context, x + STAT_COLUMN_2_X, y + STAT_ROW_2_Y, "БОМБ ПОСТАВЛЕНО",
+				formatCount(Math.round(this.data.bombPlants() * count)), KILL_COLOR, alpha);
+
+		stat(context, x + STAT_COLUMN_2_X, y + STAT_ROW_3_Y, "БОМБ РАЗДЕФАНО",
+				formatCount(Math.round(this.data.bombDefuses() * count)), GOOD_COLOR, alpha);
 	}
 
 	private void stat(GuiGraphicsExtractor context, int x, int y, String label, String value, int valueColor, float alpha) {
@@ -418,6 +427,11 @@ public class ProfileScreen extends Screen {
 			return minutes + " мин";
 		}
 		return String.format(Locale.ROOT, "%.1f ч", minutes / 60.0);
+	}
+
+	/** Большие числа с пробелами между тысячами: 5 548 785. */
+	private static String formatCount(long value) {
+		return String.format(Locale.ROOT, "%,d", value).replace(',', ' ');
 	}
 
 	/**
