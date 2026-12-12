@@ -412,10 +412,10 @@ public class ProfileScreen extends Screen {
 		stat(context, x + STAT_COLUMN_2_X, y + STAT_ROW_2_Y, "БОМБ ПОСТАВЛЕНО",
 				formatCount(Math.round(this.data.bombPlants() * count)), KILL_COLOR, alpha);
 
-		stat(context, x + CONTENT_LEFT, y + STAT_ROW_3_Y, "ELO",
+		stat(context, x + CONTENT_LEFT, y + STAT_ROW_3_Y, "MMR",
 				formatCount(this.data.mmr()), KILL_COLOR, alpha);
 		stat(context, x + STAT_COLUMN_2_X, y + STAT_ROW_3_Y, "БОМБ РАЗДЕФАНО",
-				formatCount(Math.round(this.data.bombDefuses() * count)), GOOD_COLOR, alpha);
+				formatCount(Math.round(this.data.bombDefuses() * count)), KILL_COLOR, alpha);
 	}
 
 	private void stat(GuiGraphicsExtractor context, int x, int y, String label, String value, int valueColor, float alpha) {
