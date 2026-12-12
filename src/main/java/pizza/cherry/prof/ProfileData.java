@@ -15,6 +15,8 @@ import java.util.Locale;
  * @param deaths          статистика "death"
  * @param shots           статистика "shoot"
  * @param damage          статистика "given_damage" — нанесённый урон
+ * @param bombPlants      статистика "bomb_plant" — поставленные бомбы
+ * @param bombDefuses     статистика "bomb_defuse" — разминированные бомбы
  * @param playtimeMinutes статистика "playtime" — сайт отдаёт минуты
  * @param registeredAt    дата регистрации
  * @param mailSha256      SHA-256 почты аккаунта, из него сайт делает ссылку на аватар
@@ -29,6 +31,8 @@ public record ProfileData(
 		long deaths,
 		long shots,
 		long damage,
+		long bombPlants,
+		long bombDefuses,
 		long playtimeMinutes,
 		Instant registeredAt,
 		String mailSha256
@@ -92,11 +96,6 @@ public record ProfileData(
 	/** Доля убийств от выстрелов — единственная «точность», которую отдаёт сайт. */
 	public double accuracyPercent() {
 		return shots <= 0 ? 0.0 : (double) kills / (double) shots * 100.0;
-	}
-
-	/** Средний урон на одно убийство. */
-	public double averageDamage() {
-		return kills <= 0 ? 0.0 : (double) damage / (double) kills;
 	}
 
 	public String registeredDateText() {
