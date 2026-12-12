@@ -11,6 +11,7 @@ import java.util.Locale;
  * @param nickname        никнейм аккаунта в нижнем регистре (как хранит сайт)
  * @param displayName     отображаемый никнейм ("верхний"), может быть null
  * @param accountType     тип аккаунта с сайта: DEFAULT, MODERATOR или ADMIN
+ * @param mmr             рейтинг игрока (ELO) с сайта
  * @param kills           статистика "kill"
  * @param deaths          статистика "death"
  * @param shots           статистика "shoot"
@@ -26,6 +27,7 @@ public record ProfileData(
 		String nickname,
 		String displayName,
 		String accountType,
+		long mmr,
 		boolean prime,
 		long kills,
 		long deaths,

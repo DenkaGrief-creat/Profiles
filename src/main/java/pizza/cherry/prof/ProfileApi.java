@@ -34,6 +34,7 @@ public final class ProfileApi {
 			    nickname
 			    displayName
 			    type
+			    mmr
 			    prime
 			    mailSha256
 			    createdAt
@@ -142,6 +143,7 @@ public final class ProfileApi {
 				? account.get("displayName").getAsString() : null;
 		String id = optString(account, "id", "");
 		String accountType = optString(account, "type", "DEFAULT");
+		long mmr = account.has("mmr") && !account.get("mmr").isJsonNull() ? account.get("mmr").getAsLong() : 0L;
 		boolean prime = account.has("prime") && !account.get("prime").isJsonNull() && account.get("prime").getAsBoolean();
 
 		long kills = 0;
@@ -193,7 +195,7 @@ public final class ProfileApi {
 
 		String mailSha256 = optString(account, "mailSha256", "");
 
-		return new ProfileData(id, nickname, displayName, accountType, prime, kills, deaths, shots, damage,
+		return new ProfileData(id, nickname, displayName, accountType, mmr, prime, kills, deaths, shots, damage,
 				bombPlants, bombDefuses, playtime, registeredAt, mailSha256.isBlank() ? null : mailSha256);
 	}
 
