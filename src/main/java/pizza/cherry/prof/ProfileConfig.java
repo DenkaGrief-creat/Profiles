@@ -30,8 +30,15 @@ public final class ProfileConfig {
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static ProfileConfig instance;
 
+	public static final float DEFAULT_OPACITY = 1.0F;
+	public static final float DEFAULT_SCALE = 1.0F;
+
 	private int hue = DEFAULT_HUE;
 	private KdStyle kdStyle = KdStyle.BAR;
+	private float opacity = DEFAULT_OPACITY;
+	private float uiScale = DEFAULT_SCALE;
+	private boolean showClan = true;
+	private boolean showStats = true;
 
 	private ProfileConfig() {
 	}
@@ -55,6 +62,10 @@ public final class ProfileConfig {
 			if (saved != null) {
 				config.hue = Math.floorMod(saved.hue, 360);
 				config.kdStyle = saved.kdStyle == null ? KdStyle.BAR : saved.kdStyle;
+				config.opacity = clamp(saved.opacity, 0.35F, 1.0F, DEFAULT_OPACITY);
+				config.uiScale = clamp(saved.uiScale, 0.75F, 1.25F, DEFAULT_SCALE);
+				config.showClan = saved.showClan;
+				config.showStats = saved.showStats;
 			}
 		} catch (Exception e) {
 			CherryProfileClient.LOGGER.warn("Настройки профиля не прочитаны, беру значения по умолчанию", e);
@@ -102,6 +113,57 @@ public final class ProfileConfig {
 
 	public void kdStyle(KdStyle style) {
 		this.kdStyle = style;
+	}
+
+	private static float clamp(float value, float min, float max, float fallback) {
+		if (value <= 0.0F) {
+			return fallback;
+		}
+		return Math.max(min, Math.min(max, value));
+	}
+
+	/** Все настройки возвращаются к значениям по умолчанию. */
+	public void reset() {
+		this.hue = DEFAULT_HUE;
+		this.kdStyle = KdStyle.BAR;
+		this.opacity = DEFAULT_OPACITY;
+		this.uiScale = DEFAULT_SCALE;
+		this.showClan = true;
+		this.showStats = true;
+	}
+
+	/** Прозрачность окна: 0.35 — почти прозрачное, 1 — плотный фон. */
+	public float opacity() {
+		return opacity;
+	}
+
+	public void opacity(float value) {
+		this.opacity = Math.max(0.35F, Math.min(1.0F, value));
+	}
+
+	/** Множитель размера окна. */
+	public float uiScale() {
+		return uiScale;
+	}
+
+	public void uiScale(float value) {
+		this.uiScale = Math.max(0.75F, Math.min(1.25F, value));
+	}
+
+	public boolean showClan() {
+		return showClan;
+	}
+
+	public void showClan(boolean value) {
+		this.showClan = value;
+	}
+
+	public boolean showStats() {
+		return showStats;
+	}
+
+	public void showStats(boolean value) {
+		this.showStats = value;
 	}
 
 	/** Яркий цвет для любого оттенка — нужен для градиента на ползунке. */

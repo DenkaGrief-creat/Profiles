@@ -2,27 +2,30 @@ package pizza.cherry.prof;
 
 import java.io.ByteArrayInputStream;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 
 /**
- * Окно профиля в виде карточки игрока: фото и плашка статуса слева, полоса
+ * Окно профиля в виде карточки игрока: фото и плашка статуса слева, шкала
  * «убийства/смерти» с K/D по центру, ниже — статистика в рамках.
  */
 public class ProfileScreen extends Screen {
 	private static final int PANEL_WIDTH = 520;
-	private static final int PANEL_HEIGHT = 200;
+	private static final int PANEL_HEIGHT = 230;
 	private static final int LEFT_WIDTH = 140;
 	private static final int PADDING = 16;
 
@@ -36,12 +39,13 @@ public class ProfileScreen extends Screen {
 	private static final int BOTTOM_NAME_Y = 172;
 	private static final int EXTRA_LEFT_Y = 183;
 
-	// Правая колонка: полоса K/D и сетка статистики в рамках.
+	// Правая колонка: шкала K/D и сетка статистики в рамках.
 	private static final int CONTENT_LEFT = LEFT_WIDTH + 12;
 	private static final int CONTENT_RIGHT = PANEL_WIDTH - PADDING;
 	private static final int CONTENT_MIDDLE = (CONTENT_LEFT + CONTENT_RIGHT) / 2;
 	private static final int STAT_ROW_1_Y = 112;
 	private static final int STAT_ROW_2_Y = 142;
+	private static final int STAT_ROW_3_Y = 172;
 	private static final int STAT_BOX_WIDTH = 113;
 	private static final int STAT_BOX_HEIGHT = 28;
 	private static final int STAT_COLUMN_2_X = CONTENT_LEFT + 119;
@@ -59,10 +63,13 @@ public class ProfileScreen extends Screen {
 	private static final int GEAR_ICON_SIZE = 12;
 	private static final int GEAR_TEXTURE_SIZE = 64;
 	/** Белая шестерёнка: белый цвет заменится цветом интерфейса. */
-	private static final Identifier GEAR_TEXTURE =
-			Identifier.fromNamespaceAndPath(CherryProfileClient.MOD_ID, "gui/gear");
+	private static final Identifier GEAR_TEXTURE = Identifier.fromNamespaceAndPath(CherryProfileClient.MOD_ID, "gui/gear");
 
-	// Фон, рамки и плашки окна тоже красятся выбранным оттенком —
+	// Кнопка повтора в окне ошибки.
+	private static final int RETRY_WIDTH = 92;
+	private static final int RETRY_HEIGHT = 20;
+
+	// Фон, рамки и плашки окна красятся выбранным оттенком —
 	// это тёмные варианты того же цвета, поэтому текст остаётся читаемым.
 	private static final int TEXT_COLOR = 0xFFFFFFFF;
 	private static final int LABEL_COLOR = 0xFF8C99A5;
@@ -71,7 +78,7 @@ public class ProfileScreen extends Screen {
 	private static final int HINT_COLOR = 0xFF55606B;
 
 	// Анимация: окно проявляется и чуть выезжает, строки появляются по очереди,
-	// цифры плавно досчитываются от нуля, дуга заполняется с двух сторон.
+	// цифры плавно досчитываются от нуля, шкала заполняется.
 	private static final long WINDOW_FADE_MS = 380L;
 	private static final long CONTENT_FADE_MS = 320L;
 	private static final long COUNT_MS = 850L;
@@ -84,9 +91,14 @@ public class ProfileScreen extends Screen {
 	private long readyTimeMs = -1L;
 	private float windowAlpha = 1.0F;
 
+	private float panelX;
+	private float panelY;
+	private float panelScale = 1.0F;
+
 	private State state = State.LOADING;
 	private boolean startedLoading;
 	private boolean avatarRequested;
+	private boolean extraLoaded;
 
 	private ProfileData data;
 	private PlayerExtra extra;
@@ -103,7 +115,7 @@ public class ProfileScreen extends Screen {
 	}
 
 	public ProfileScreen(String nickname) {
-		super(Component.literal("Профиль " + nickname));
+		super(Component.literal(Lang.get("cherryprof.profile.title", nickname)));
 		this.requestedName = nickname;
 	}
 
@@ -112,11 +124,26 @@ public class ProfileScreen extends Screen {
 		CherryProfileClient.LOGGER.info("Профиль {}: окно создано ({}x{})", this.requestedName, this.width, this.height);
 		if (!this.startedLoading) {
 			this.startedLoading = true;
-			startLoading();
+			startLoading(false);
 		}
 	}
 
-	private void startLoading() {
+	/** Данные из памяти показываются сразу, без ожидания сайта. */
+	private void startLoading(boolean force) {
+		if (!force) {
+			ProfileData cached = ProfileCache.profile(this.requestedName);
+			if (cached != null) {
+				CherryProfileClient.LOGGER.info("Профиль {}: взят из памяти", this.requestedName);
+				applyProfile(cached, true);
+			}
+		}
+		if (this.data == null) {
+			fetchProfile();
+		}
+		loadExtra(force);
+	}
+
+	private void fetchProfile() {
 		CherryProfileClient.LOGGER.info("Профиль {}: начинаю загрузку с cherry.pizza", this.requestedName);
 		ProfileApi.load(this.requestedName,
 				profile -> Minecraft.getInstance().execute(() -> {
@@ -125,17 +152,8 @@ public class ProfileScreen extends Screen {
 								this.requestedName);
 						return;
 					}
-					this.data = profile;
-					this.state = State.READY;
-					this.readyTimeMs = System.currentTimeMillis();
-					CherryProfileClient.LOGGER.info(
-							"Профиль {}: загружен — верхний ник '{}', нижний ник '{}', тип {}, плашка '{}', kill {}, death {}, playtime {} мин, регистрация {}, аватар {}",
-							this.requestedName, profile.topName(), profile.bottomName(), profile.accountType(),
-							profile.badgeText(), profile.kills(), profile.deaths(), profile.playtimeMinutes(),
-							profile.registeredDateText(),
-							profile.avatarUrl() == null ? "нет" : profile.avatarUrl());
-					requestAvatar(profile.avatarUrl());
-					loadExtra();
+					ProfileCache.putProfile(this.requestedName, profile);
+					applyProfile(profile, false);
 				}),
 				error -> Minecraft.getInstance().execute(() -> {
 					CherryProfileClient.LOGGER.warn("Профиль {}: ошибка загрузки — {}", this.requestedName, error);
@@ -147,14 +165,40 @@ public class ProfileScreen extends Screen {
 				}));
 	}
 
+	private void applyProfile(ProfileData profile, boolean showInstantly) {
+		this.data = profile;
+		this.state = State.READY;
+		this.readyTimeMs = showInstantly ? System.currentTimeMillis() - COUNT_MS : System.currentTimeMillis();
+		CherryProfileClient.LOGGER.info(
+				"Профиль {}: загружен — верхний ник '{}', нижний ник '{}', тип {}, плашка '{}', kill {}, death {}, playtime {} мин, регистрация {}, аватар {}",
+				this.requestedName, profile.topName(), profile.bottomName(), profile.accountType(),
+				profile.badgeText(), profile.kills(), profile.deaths(), profile.playtimeMinutes(),
+				profile.registeredDateText(),
+				profile.avatarUrl() == null ? "нет" : profile.avatarUrl());
+		requestAvatar(profile.avatarUrl());
+	}
+
 	/** Клан и страна приходят с другого сайта — грузим их отдельно, чтобы не тормозить окно. */
-	private void loadExtra() {
+	private void loadExtra(boolean force) {
+		if (!force) {
+			Optional<PlayerExtra> cached = ProfileCache.extra(this.requestedName);
+			if (cached != null) {
+				this.extra = cached.orElse(null);
+				this.extraLoaded = true;
+			}
+		}
+		if (this.extraLoaded) {
+			return;
+		}
+
 		Cm2Api.load(this.requestedName,
 				value -> Minecraft.getInstance().execute(() -> {
+					ProfileCache.putExtra(this.requestedName, value);
 					if (Minecraft.getInstance().screen != this) {
 						return;
 					}
 					this.extra = value;
+					this.extraLoaded = true;
 					if (value == null) {
 						CherryProfileClient.LOGGER.info("Профиль {}: на cm2news профиля нет, клан и страна не показаны",
 								this.requestedName);
@@ -171,7 +215,6 @@ public class ProfileScreen extends Screen {
 		if (this.avatarRequested) {
 			return;
 		}
-		this.avatarRequested = true;
 
 		if (url == null) {
 			CherryProfileClient.LOGGER.warn("Профиль {}: у аккаунта нет mailSha256, аватар не загружаю",
@@ -179,8 +222,20 @@ public class ProfileScreen extends Screen {
 			return;
 		}
 
+		byte[] cached = ProfileCache.avatar(url);
+		if (cached != null) {
+			CherryProfileClient.LOGGER.info("Профиль {}: аватар взят из памяти ({} байт)",
+					this.requestedName, cached.length);
+			applyAvatar(cached);
+			return;
+		}
+
+		this.avatarRequested = true;
 		ProfileApi.loadImage(url,
-				bytes -> Minecraft.getInstance().execute(() -> applyAvatar(bytes)),
+				bytes -> Minecraft.getInstance().execute(() -> {
+					ProfileCache.putAvatar(url, bytes);
+					applyAvatar(bytes);
+				}),
 				error -> CherryProfileClient.LOGGER.warn("Профиль {}: аватар не загружен — {}",
 						this.requestedName, error));
 	}
@@ -222,6 +277,13 @@ public class ProfileScreen extends Screen {
 		}
 	}
 
+	/** Масштаб окна: подстраивается под экран и умножается на размер из настроек. */
+	private float uiScale() {
+		float fit = Math.min(1.0F, Math.min((this.height - 20) / (float) PANEL_HEIGHT,
+				(this.width - 20) / (float) PANEL_WIDTH));
+		return Math.max(0.4F, fit * ProfileConfig.get().uiScale());
+	}
+
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
 		long now = System.currentTimeMillis();
@@ -233,68 +295,89 @@ public class ProfileScreen extends Screen {
 
 		context.fill(0, 0, this.width, this.height, withAlpha(0x99000000, fade));
 
+		float scale = uiScale();
 		int slide = Math.round((1.0F - fade) * 10.0F);
-		int x = (this.width - PANEL_WIDTH) / 2;
-		int y = (this.height - PANEL_HEIGHT) / 2 + slide;
+		this.panelScale = scale;
+		this.panelX = (this.width - PANEL_WIDTH * scale) / 2.0F;
+		this.panelY = (this.height - PANEL_HEIGHT * scale) / 2.0F + slide;
 
-		renderCard(context, x, y);
+		float mouseLocalX = (mouseX - this.panelX) / scale;
+		float mouseLocalY = (mouseY - this.panelY) / scale;
+
+		context.pose().pushMatrix();
+		context.pose().translate(this.panelX, this.panelY);
+		context.pose().scale(scale, scale);
+
+		renderCard(context, 0, 0);
 
 		switch (this.state) {
-			case LOADING -> renderLoading(context, x, y);
-			case ERROR -> renderError(context, x, y);
-			case READY -> renderProfile(context, x, y, now);
+			case LOADING -> renderLoading(context, 0, 0);
+			case ERROR -> renderError(context, 0, 0);
+			case READY -> renderProfile(context, 0, 0, now, mouseLocalX, mouseLocalY);
 		}
 
-		renderSettingsButton(context, x, y, mouseX, mouseY);
+		renderSettingsButton(context, 0, 0, Math.round(mouseLocalX), Math.round(mouseLocalY));
+		text(context, Lang.get("cherryprof.common.close"), CONTENT_RIGHT - scaledWidth(Lang.get("cherryprof.common.close"), 1.0F),
+				214, 1.0F, HINT_COLOR);
 
-		String hint = "Esc — закрыть";
-		text(context, hint, x + CONTENT_RIGHT - scaledWidth(hint, 1.0F), y + 184, 1.0F, HINT_COLOR);
+		context.pose().popMatrix();
 	}
 
 	private void renderCard(GuiGraphicsExtractor context, int x, int y) {
 		// Тень, фон и рамка карточки.
-		context.fill(x + 2, y + 2, x + PANEL_WIDTH + 2, y + PANEL_HEIGHT + 2, a(0x66000000));
-		context.fill(x, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, a(bgRight()));
-		context.fill(x, y, x + LEFT_WIDTH, y + PANEL_HEIGHT, a(bgLeft()));
+		context.fill(x + 2, y + 2, x + PANEL_WIDTH + 2, y + PANEL_HEIGHT + 2, bg(0x66000000));
+		context.fill(x, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, bg(bgRight()));
+		context.fill(x, y, x + LEFT_WIDTH, y + PANEL_HEIGHT, bg(bgLeft()));
 
-		context.fill(x, y, x + PANEL_WIDTH, y + 1, a(borderColor()));
-		context.fill(x, y + PANEL_HEIGHT - 1, x + PANEL_WIDTH, y + PANEL_HEIGHT, a(borderColor()));
-		context.fill(x, y, x + 1, y + PANEL_HEIGHT, a(borderColor()));
-		context.fill(x + PANEL_WIDTH - 1, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, a(borderColor()));
-		context.fill(x + LEFT_WIDTH, y, x + LEFT_WIDTH + 1, y + PANEL_HEIGHT, a(dividerColor()));
+		context.fill(x, y, x + PANEL_WIDTH, y + 1, bg(borderColor()));
+		context.fill(x, y + PANEL_HEIGHT - 1, x + PANEL_WIDTH, y + PANEL_HEIGHT, bg(borderColor()));
+		context.fill(x, y, x + 1, y + PANEL_HEIGHT, bg(borderColor()));
+		context.fill(x + PANEL_WIDTH - 1, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, bg(borderColor()));
+		context.fill(x + LEFT_WIDTH, y, x + LEFT_WIDTH + 1, y + PANEL_HEIGHT, bg(dividerColor()));
 
 		// Верхняя строка правой колонки.
-		text(context, "ПРОФИЛЬ ИГРОКА", x + CONTENT_LEFT, y + 12, 1.0F, LABEL_COLOR);
-		String brand = "CHERRY.PIZZA";
+		text(context, Lang.get("cherryprof.profile.header"), x + CONTENT_LEFT, y + 12, 1.0F, LABEL_COLOR);
+		String brand = Lang.get("cherryprof.profile.brand");
 		text(context, brand, x + CONTENT_RIGHT - 22 - scaledWidth(brand, 1.0F), y + 12, 1.0F, accent());
-		context.fill(x + CONTENT_LEFT, y + 26, x + CONTENT_RIGHT, y + 27, a(dividerColor()));
+		context.fill(x + CONTENT_LEFT, y + 26, x + CONTENT_RIGHT, y + 27, bg(dividerColor()));
 	}
 
 	private void renderLoading(GuiGraphicsExtractor context, int x, int y) {
-		String line = "Загрузка профиля " + this.requestedName + "…";
+		String line = Lang.get("cherryprof.profile.loading", this.requestedName);
 		centeredText(context, line, x + PANEL_WIDTH / 2, y + PANEL_HEIGHT / 2 - 4, 1.0F, LABEL_COLOR);
 	}
 
 	private void renderError(GuiGraphicsExtractor context, int x, int y) {
-		String title = "Не удалось открыть профиль";
-		centeredText(context, title, x + PANEL_WIDTH / 2, y + PANEL_HEIGHT / 2 - 24, 1.0F, WARN_COLOR);
-		centeredText(context, this.errorMessage, x + PANEL_WIDTH / 2, y + PANEL_HEIGHT / 2 - 4, 1.0F, LABEL_COLOR);
-		centeredText(context, "/profile <nickname>", x + PANEL_WIDTH / 2, y + PANEL_HEIGHT / 2 + 18, 1.0F, HINT_COLOR);
+		centeredText(context, Lang.get("cherryprof.profile.error.title"), x + PANEL_WIDTH / 2, y + 96, 1.0F,
+				WARN_COLOR);
+		centeredText(context, this.errorMessage, x + PANEL_WIDTH / 2, y + 112, 1.0F, LABEL_COLOR);
+
+		int bx = x + PANEL_WIDTH / 2 - RETRY_WIDTH / 2;
+		int by = y + 128;
+		context.fill(bx, by, bx + RETRY_WIDTH, by + RETRY_HEIGHT, bg(fieldBg()));
+		border(context, bx, by, RETRY_WIDTH, RETRY_HEIGHT, bg(accent()));
+		String retry = Lang.get("cherryprof.profile.retry");
+		centeredText(context, retry, x + PANEL_WIDTH / 2, by + 6, 1.0F, accent());
 	}
 
-	private void renderProfile(GuiGraphicsExtractor context, int x, int y, long now) {
+	private void renderProfile(GuiGraphicsExtractor context, int x, int y, long now, float mouseX, float mouseY) {
 		renderAvatar(context, x, y, contentAlpha(now, 0));
 		renderNames(context, x, y, now);
 		renderRating(context, x, y, now);
-		renderStats(context, x, y, now);
-		renderExtraLeft(context, x, y, contentAlpha(now, 4));
+		if (ProfileConfig.get().showStats()) {
+			renderStats(context, x, y, now);
+		}
+		if (ProfileConfig.get().showClan()) {
+			renderExtraLeft(context, x, y, contentAlpha(now, 4));
+		}
+		renderTooltip(context, x, y, mouseX, mouseY);
 	}
 
 	private void renderAvatar(GuiGraphicsExtractor context, int x, int y, float alpha) {
 		int boxX = x + AVATAR_X;
 		int boxY = y + AVATAR_Y;
 
-		context.fill(boxX - 1, boxY - 1, boxX + AVATAR_SIZE + 1, boxY + AVATAR_SIZE + 1, withAlpha(dividerColor(), alpha));
+		context.fill(boxX - 1, boxY - 1, boxX + AVATAR_SIZE + 1, boxY + AVATAR_SIZE + 1, bg(withAlpha(dividerColor(), alpha)));
 
 		if (this.avatarId != null && this.avatarWidth > 0 && this.avatarHeight > 0) {
 			// Кроп по центру, чтобы фото осталось квадратным.
@@ -306,7 +389,8 @@ public class ProfileScreen extends Screen {
 					AVATAR_SIZE, AVATAR_SIZE, sourceSize, sourceSize,
 					this.avatarWidth, this.avatarHeight, withAlpha(0xFFFFFFFF, alpha));
 		} else {
-			centeredText(context, "фото…", boxX + AVATAR_SIZE / 2, boxY + AVATAR_SIZE / 2 - 4, 1.0F, HINT_COLOR, alpha);
+			centeredText(context, Lang.get("cherryprof.profile.photo"), boxX + AVATAR_SIZE / 2,
+					boxY + AVATAR_SIZE / 2 - 4, 1.0F, HINT_COLOR, alpha);
 		}
 	}
 
@@ -316,7 +400,8 @@ public class ProfileScreen extends Screen {
 
 		// Дата регистрации — прямо под фото.
 		String date = this.data.registeredDateText();
-		String dateLine = "—".equals(date) ? "дата неизвестна" : "с " + date;
+		String dateLine = "—".equals(date) ? Lang.get("cherryprof.profile.unknownDate")
+				: Lang.get("cherryprof.profile.registered", date);
 		centeredText(context, dateLine, centerX, y + REG_DATE_Y, 1.0F, HINT_COLOR, alpha);
 
 		// Плашка прямо под датой: PRIME, MODERATOR или ADMIN — как на сайте.
@@ -324,7 +409,7 @@ public class ProfileScreen extends Screen {
 		if (badge != null) {
 			int chipWidth = this.font.width(badge) + 10;
 			int chipX = centerX - chipWidth / 2;
-			context.fill(chipX, y + PRIME_Y, chipX + chipWidth, y + PRIME_Y + 13, withAlpha(chipBg(), alpha));
+			context.fill(chipX, y + PRIME_Y, chipX + chipWidth, y + PRIME_Y + 13, bg(withAlpha(chipBg(), alpha)));
 			context.fill(chipX, y + PRIME_Y + 12, chipX + chipWidth, y + PRIME_Y + 13, withAlpha(accent(), alpha));
 			centeredText(context, badge, centerX, y + PRIME_Y + 3, 1.0F, accent(), alpha);
 		}
@@ -342,12 +427,12 @@ public class ProfileScreen extends Screen {
 		int rowY = y + EXTRA_LEFT_Y;
 
 		if (this.extra == null) {
-			centeredText(context, "нет данных о клане", centerX, rowY, 1.0F, HINT_COLOR, alpha);
+			centeredText(context, Lang.get("cherryprof.profile.noClanData"), centerX, rowY, 1.0F, HINT_COLOR, alpha);
 			return;
 		}
 
 		String country = this.extra.countryCode();
-		String clan = this.extra.hasClan() ? this.extra.clanText() : "без клана";
+		String clan = this.extra.hasClan() ? this.extra.clanText() : Lang.get("cherryprof.profile.noClan");
 		int chipWidth = country == null ? 0 : this.font.width(country) + 7;
 		int gap = country == null ? 0 : 6;
 		int clanWidth = this.font.width(clan);
@@ -360,7 +445,7 @@ public class ProfileScreen extends Screen {
 
 		int cursor = centerX - totalWidth / 2;
 		if (country != null) {
-			context.fill(cursor, rowY - 2, cursor + chipWidth, rowY + 11, withAlpha(fieldBg(), alpha));
+			context.fill(cursor, rowY - 2, cursor + chipWidth, rowY + 11, bg(withAlpha(fieldBg(), alpha)));
 			text(context, country, cursor + 3, rowY, 1.0F, 0xFFB9C6D2, alpha);
 			cursor += chipWidth + gap;
 		}
@@ -382,17 +467,16 @@ public class ProfileScreen extends Screen {
 
 		int left = x + CONTENT_LEFT;
 		int right = x + CONTENT_RIGHT;
-		int width = right - left;
 
-		// K/D крупно по центру.
 		String kd = String.format(Locale.ROOT, "%.2f", this.data.kd() * count);
 		centeredText(context, kd, x + CONTENT_MIDDLE, y + 32, 2.5F, TEXT_COLOR, alpha);
-		centeredText(context, "K/D", x + CONTENT_MIDDLE, y + 55, 1.0F, LABEL_COLOR, alpha);
+		centeredText(context, Lang.get("cherryprof.profile.kd"), x + CONTENT_MIDDLE, y + 55, 1.0F, LABEL_COLOR,
+				alpha);
 
-		// Полоса вместо дуги: зелёная доля убийств, красная — смертей.
+		// Полоса: зелёная доля убийств, красная — смертей.
 		int barY = y + 66;
 		int barHeight = 10;
-		frame(context, left, barY, width, barHeight, alpha);
+		frame(context, left, barY, right - left, barHeight, alpha);
 
 		long total = this.data.kills() + this.data.deaths();
 		float killShare = total <= 0 ? 0.5F : this.data.kills() / (float) total;
@@ -411,13 +495,14 @@ public class ProfileScreen extends Screen {
 		// Слева зелёным — убийства, справа красным — смерти.
 		String kills = formatCount(Math.round(this.data.kills() * count));
 		text(context, kills, left, y + 80, 1.5F, GOOD_COLOR, alpha);
-		text(context, "УБИЙСТВА", left, y + 94, 1.0F, GOOD_COLOR, alpha);
+		text(context, Lang.get("cherryprof.profile.kills"), left, y + 94, 1.0F, GOOD_COLOR, alpha);
 
 		String deaths = formatCount(Math.round(this.data.deaths() * count));
 		text(context, deaths, right - scaledWidth(deaths, 1.5F), y + 80, 1.5F, WARN_COLOR, alpha);
-		text(context, "СМЕРТИ", right - scaledWidth("СМЕРТИ", 1.0F), y + 94, 1.0F, WARN_COLOR, alpha);
+		text(context, Lang.get("cherryprof.profile.deaths"), right - scaledWidth(Lang.get("cherryprof.profile.deaths"), 1.0F),
+				y + 94, 1.0F, WARN_COLOR, alpha);
 
-		context.fill(left, y + 104, right, y + 105, withAlpha(dividerColor(), alpha));
+		context.fill(left, y + 104, right, y + 105, bg(withAlpha(dividerColor(), alpha)));
 	}
 
 	/** Дуга K/D: полукруг, слева зелёные убийства, справа красные смерти. */
@@ -443,17 +528,18 @@ public class ProfileScreen extends Screen {
 
 		String kd = String.format(Locale.ROOT, "%.2f", this.data.kd() * count);
 		centeredText(context, kd, centerX, y + 54, 2.5F, TEXT_COLOR, alpha);
-		centeredText(context, "K/D", centerX, y + 78, 1.0F, LABEL_COLOR, alpha);
+		centeredText(context, Lang.get("cherryprof.profile.kd"), centerX, y + 78, 1.0F, LABEL_COLOR, alpha);
 
 		String kills = formatCount(Math.round(this.data.kills() * count));
 		text(context, kills, left, y + 44, 1.5F, GOOD_COLOR, alpha);
-		text(context, "УБИЙСТВА", left, y + 62, 1.0F, GOOD_COLOR, alpha);
+		text(context, Lang.get("cherryprof.profile.kills"), left, y + 62, 1.0F, GOOD_COLOR, alpha);
 
 		String deaths = formatCount(Math.round(this.data.deaths() * count));
 		text(context, deaths, right - scaledWidth(deaths, 1.5F), y + 44, 1.5F, WARN_COLOR, alpha);
-		text(context, "СМЕРТИ", right - scaledWidth("СМЕРТИ", 1.0F), y + 62, 1.0F, WARN_COLOR, alpha);
+		text(context, Lang.get("cherryprof.profile.deaths"), right - scaledWidth(Lang.get("cherryprof.profile.deaths"), 1.0F),
+				y + 62, 1.0F, WARN_COLOR, alpha);
 
-		context.fill(left, y + 104, right, y + 105, withAlpha(dividerColor(), alpha));
+		context.fill(left, y + 104, right, y + 105, bg(withAlpha(dividerColor(), alpha)));
 	}
 
 	/**
@@ -534,11 +620,11 @@ public class ProfileScreen extends Screen {
 
 		// Полупрозрачная кнопка: альфа остаётся, меняется только оттенок.
 		int background = withAlpha(fieldBg(), hovered ? 0.80F : 0.60F);
-		context.fill(bx, by, bx + GEAR_SIZE, by + GEAR_SIZE, a(background));
-		border(context, bx, by, GEAR_SIZE, GEAR_SIZE, a(hovered ? accent() : borderColor()));
+		context.fill(bx, by, bx + GEAR_SIZE, by + GEAR_SIZE, bg(background));
+		border(context, bx, by, GEAR_SIZE, GEAR_SIZE, withAlpha(hovered ? accent() : borderColor(), this.windowAlpha));
 
 		int iconColor = hovered ? accent() : 0xFFB9C6D2;
-		renderGear(context, bx + GEAR_SIZE / 2, by + GEAR_SIZE / 2, a(iconColor));
+		renderGear(context, bx + GEAR_SIZE / 2, by + GEAR_SIZE / 2, withAlpha(iconColor, this.windowAlpha));
 	}
 
 	/** Шестерёнка — картинка из ресурсов, подкрашенная цветом интерфейса. */
@@ -600,44 +686,75 @@ public class ProfileScreen extends Screen {
 		return ProfileConfig.get().shade(0.40F, 0.16F);
 	}
 
-	@Override
-	public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
-		double mouseX = click.x();
-		double mouseY = click.y();
-		if (click.button() == 0) {
-			int x = (this.width - PANEL_WIDTH) / 2;
-			int y = (this.height - PANEL_HEIGHT) / 2;
-			int bx = x + GEAR_OFFSET_X;
-			int by = y + GEAR_OFFSET_Y;
-			if (mouseX >= bx && mouseX < bx + GEAR_SIZE && mouseY >= by && mouseY < by + GEAR_SIZE) {
-				CherryProfileClient.LOGGER.info("Профиль {}: открываю настройки", this.requestedName);
-				Minecraft.getInstance().setScreen(new ProfileSettingsScreen(this));
-				return true;
-			}
-		}
-		return super.mouseClicked(click, doubled);
-	}
-
 	private void renderStats(GuiGraphicsExtractor context, int x, int y, long now) {
 		float alpha = contentAlpha(now, 3);
 		float count = countProgress(now);
 
 		long shownMinutes = Math.round(this.data.playtimeMinutes() * count);
 
-		statBox(context, x + CONTENT_LEFT, y + STAT_ROW_1_Y, "ТОЧНОСТЬ",
+		statBox(context, x + CONTENT_LEFT, y + STAT_ROW_1_Y, "cherryprof.profile.accuracy",
 				String.format(Locale.ROOT, "%.1f %%", this.data.accuracyPercent() * count),
-				GOOD_COLOR, alpha);
-		statBox(context, x + STAT_COLUMN_2_X, y + STAT_ROW_1_Y, "MMR",
-				formatCount(this.data.mmr()), accent(), alpha);
-		statBox(context, x + STAT_COLUMN_3_X, y + STAT_ROW_1_Y, "ВРЕМЯ В ИГРЕ",
-				playtimeText(shownMinutes), TEXT_COLOR, alpha);
+				GOOD_COLOR, alpha, "cherryprof.tip.accuracy");
+		statBox(context, x + STAT_COLUMN_2_X, y + STAT_ROW_1_Y, "cherryprof.profile.mmr",
+				formatCount(this.data.mmr()), accent(), alpha, "cherryprof.tip.mmr");
+		statBox(context, x + STAT_COLUMN_3_X, y + STAT_ROW_1_Y, "cherryprof.profile.playtime",
+				playtimeText(shownMinutes), TEXT_COLOR, alpha, "cherryprof.tip.playtime");
 
-		statBox(context, x + CONTENT_LEFT, y + STAT_ROW_2_Y, "НАНЕСЁННЫЙ УРОН",
-				formatCount(Math.round(this.data.damage() * count)), accent(), alpha);
-		statBox(context, x + STAT_COLUMN_2_X, y + STAT_ROW_2_Y, "БОМБ ПОСТАВЛЕНО",
-				formatCount(Math.round(this.data.bombPlants() * count)), accent(), alpha);
-		statBox(context, x + STAT_COLUMN_3_X, y + STAT_ROW_2_Y, "БОМБ РАЗДЕФАНО",
-				formatCount(Math.round(this.data.bombDefuses() * count)), accent(), alpha);
+		statBox(context, x + CONTENT_LEFT, y + STAT_ROW_2_Y, "cherryprof.profile.damage",
+				formatCount(Math.round(this.data.damage() * count)), accent(), alpha, "cherryprof.tip.damage");
+		statBox(context, x + STAT_COLUMN_2_X, y + STAT_ROW_2_Y, "cherryprof.profile.bombsPlanted",
+				formatCount(Math.round(this.data.bombPlants() * count)), accent(), alpha, "cherryprof.tip.bombsPlanted");
+		statBox(context, x + STAT_COLUMN_3_X, y + STAT_ROW_2_Y, "cherryprof.profile.bombsDefused",
+				formatCount(Math.round(this.data.bombDefuses() * count)), accent(), alpha, "cherryprof.tip.bombsDefused");
+
+		statBox(context, x + CONTENT_LEFT, y + STAT_ROW_3_Y, "cherryprof.profile.shots",
+				formatCount(Math.round(this.data.shots() * count)), TEXT_COLOR, alpha, "cherryprof.tip.shots");
+		statBox(context, x + STAT_COLUMN_2_X, y + STAT_ROW_3_Y, "cherryprof.profile.received",
+				formatCount(Math.round(this.data.receivedDamage() * count)), TEXT_COLOR, alpha, "cherryprof.tip.received");
+		statBox(context, x + STAT_COLUMN_3_X, y + STAT_ROW_3_Y, "cherryprof.profile.picks",
+				formatCount(Math.round(this.data.pickups() * count)), TEXT_COLOR, alpha, "cherryprof.tip.picks");
+	}
+
+	/** Подсказка над рамкой статистики, если навести мышь. */
+	private void renderTooltip(GuiGraphicsExtractor context, int x, int y, float mouseX, float mouseY) {
+		String tip = hoveredTip(x, y, mouseX, mouseY);
+		if (tip == null) {
+			return;
+		}
+
+		String text = Lang.get(tip);
+		int width = scaledWidth(text, 1.0F) + 8;
+		int tx = Math.round(mouseX) + 8;
+		int ty = Math.round(mouseY) - 12;
+		if (x + tx + width > PANEL_WIDTH) {
+			tx = PANEL_WIDTH - width - 2;
+		}
+		context.fill(tx, ty, tx + width, ty + 13, bg(0xFF0A1015));
+		border(context, tx, ty, width, 13, bg(borderColor()));
+		text(context, text, tx + 4, ty + 3, 1.0F, TEXT_COLOR);
+	}
+
+	/** Ключ подсказки для рамки под мышкой или null. */
+	private String hoveredTip(int x, int y, float mouseX, float mouseY) {
+		if (!ProfileConfig.get().showStats()) {
+			return null;
+		}
+		String[][] boxes = {
+				{"cherryprof.tip.accuracy", "cherryprof.tip.mmr", "cherryprof.tip.playtime"},
+				{"cherryprof.tip.damage", "cherryprof.tip.bombsPlanted", "cherryprof.tip.bombsDefused"},
+				{"cherryprof.tip.shots", "cherryprof.tip.received", "cherryprof.tip.picks"}
+		};
+		int[] rows = {STAT_ROW_1_Y, STAT_ROW_2_Y, STAT_ROW_3_Y};
+		int[] columns = {CONTENT_LEFT, STAT_COLUMN_2_X, STAT_COLUMN_3_X};
+
+		for (int row = 0; row < rows.length; row++) {
+			for (int column = 0; column < columns.length; column++) {
+				if (inside(mouseX, mouseY, x + columns[column], y + rows[row], STAT_BOX_WIDTH, STAT_BOX_HEIGHT)) {
+					return boxes[row][column];
+				}
+			}
+		}
+		return null;
 	}
 
 	/** Простая рамка в один пиксель. */
@@ -650,8 +767,8 @@ public class ProfileScreen extends Screen {
 
 	/** Рамка с закруглёнными углами, как у карточек статистики. */
 	private void frame(GuiGraphicsExtractor context, int x, int y, int width, int height, float alpha) {
-		int border = withAlpha(boxBorder(), alpha);
-		int background = withAlpha(boxBg(), alpha);
+		int border = bg(withAlpha(boxBorder(), alpha));
+		int background = bg(withAlpha(boxBg(), alpha));
 
 		// Фон с вырезанными углами.
 		context.fill(x + 2, y + 1, x + width - 2, y + height - 1, background);
@@ -670,10 +787,10 @@ public class ProfileScreen extends Screen {
 		context.fill(x + width - 2, y + height - 2, x + width - 1, y + height - 1, border);
 	}
 
-	private void statBox(GuiGraphicsExtractor context, int x, int y, String label, String value,
-			int valueColor, float alpha) {
+	private void statBox(GuiGraphicsExtractor context, int x, int y, String labelKey, String value,
+			int valueColor, float alpha, String tipKey) {
 		frame(context, x, y, STAT_BOX_WIDTH, STAT_BOX_HEIGHT, alpha);
-		text(context, fit(label, STAT_BOX_WIDTH - 12, 1.0F), x + 6, y + 3, 1.0F, LABEL_COLOR, alpha);
+		text(context, fit(Lang.get(labelKey), STAT_BOX_WIDTH - 12, 1.0F), x + 6, y + 3, 1.0F, LABEL_COLOR, alpha);
 		text(context, value, x + 6, y + 12, 1.5F, valueColor, alpha);
 	}
 
@@ -754,13 +871,60 @@ public class ProfileScreen extends Screen {
 		return 1.0F - inverse * inverse * inverse;
 	}
 
-	private int a(int color) {
-		return withAlpha(color, this.windowAlpha);
+	/** Цвет фона с учётом анимации и прозрачности из настроек. */
+	private int bg(int color) {
+		return withAlpha(color, this.windowAlpha * ProfileConfig.get().opacity());
 	}
 
 	private static int withAlpha(int color, float alpha) {
 		int value = Mth.clamp((int) (((color >>> 24) & 0xFF) * alpha), 0, 255);
 		return (value << 24) | (color & 0x00FFFFFF);
+	}
+
+	@Override
+	public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
+		double mouseX = (click.x() - this.panelX) / this.panelScale;
+		double mouseY = (click.y() - this.panelY) / this.panelScale;
+
+		if (click.button() == 0) {
+			if (inside(mouseX, mouseY, GEAR_OFFSET_X, GEAR_OFFSET_Y, GEAR_SIZE, GEAR_SIZE)) {
+				playClick();
+				CherryProfileClient.LOGGER.info("Профиль {}: открываю настройки", this.requestedName);
+				Minecraft.getInstance().setScreen(new ProfileSettingsScreen(this));
+				return true;
+			}
+
+			if (this.state == State.ERROR
+					&& inside(mouseX, mouseY, PANEL_WIDTH / 2 - RETRY_WIDTH / 2, 128, RETRY_WIDTH, RETRY_HEIGHT)) {
+				playClick();
+				CherryProfileClient.LOGGER.info("Профиль {}: повторная загрузка", this.requestedName);
+				retry();
+				return true;
+			}
+		}
+		return super.mouseClicked(click, doubled);
+	}
+
+	/** Повторная загрузка в обход памяти. */
+	private void retry() {
+		this.data = null;
+		this.extra = null;
+		this.extraLoaded = false;
+		this.avatarRequested = false;
+		this.errorMessage = "";
+		this.state = State.LOADING;
+		this.readyTimeMs = -1L;
+		this.startedLoading = true;
+		startLoading(true);
+	}
+
+	private void playClick() {
+		Minecraft.getInstance().getSoundManager()
+				.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+	}
+
+	private static boolean inside(double mouseX, double mouseY, int x, int y, int width, int height) {
+		return mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
 	}
 
 	@Override

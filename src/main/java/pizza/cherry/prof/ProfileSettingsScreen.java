@@ -1,107 +1,200 @@
 package pizza.cherry.prof;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
 /**
- * Окно настроек: цвет интерфейса ползунком оттенка и вид шкалы K/D —
- * дуга или полоса. Изменения применяются сразу и сохраняются на диск.
+ * Окно настроек: цвет интерфейса ползунком оттенка, прозрачность, размер,
+ * вид шкалы K/D и блоки окна. Всё применяется сразу и сохраняется на диск.
  */
 public class ProfileSettingsScreen extends Screen {
 	private static final int PANEL_WIDTH = 340;
-	private static final int PANEL_HEIGHT = 184;
+	private static final int PANEL_HEIGHT = 290;
 	private static final int PADDING = 16;
 	private static final int HEADER_HEIGHT = 28;
 
-	private static final int SLIDER_Y = 52;
-	private static final int SLIDER_HEIGHT = 14;
 	private static final int SLIDER_WIDTH = PANEL_WIDTH - PADDING * 2;
+	private static final int SLIDER_HEIGHT = 14;
 
-	private static final int STYLE_Y = 112;
+	private static final int HUE_Y = 50;
+	private static final int OPACITY_Y = 100;
+	private static final int SIZE_Y = 140;
+
+	private static final int STYLE_Y = 180;
 	private static final int STYLE_WIDTH = 148;
 	private static final int STYLE_HEIGHT = 24;
 	private static final int STYLE_GAP = 12;
+
+	private static final int TOGGLE_Y = 226;
+	private static final int TOGGLE_HEIGHT = 22;
+
+	private static final int RESET_Y = 258;
+	private static final int RESET_WIDTH = 148;
+	private static final int RESET_HEIGHT = 22;
 
 	private static final int TEXT_COLOR = 0xFFFFFFFF;
 	private static final int LABEL_COLOR = 0xFF8C99A5;
 	private static final int HINT_COLOR = 0xFF55606B;
 
+	private enum Drag {
+		NONE,
+		HUE,
+		OPACITY,
+		SIZE
+	}
+
 	private final Screen parent;
-	private boolean draggingHue;
+	private Drag drag = Drag.NONE;
+
+	private float panelX;
+	private float panelY;
+	private float panelScale = 1.0F;
 
 	public ProfileSettingsScreen(Screen parent) {
-		super(Component.literal("Настройки"));
+		super(Component.literal(Lang.get("cherryprof.settings.title")));
 		this.parent = parent;
+	}
+
+	/** Масштаб окна: на маленьком экране окно сжимается целиком. */
+	private float uiScale() {
+		float fit = Math.min(1.0F, Math.min((this.height - 20) / (float) PANEL_HEIGHT,
+				(this.width - 20) / (float) PANEL_WIDTH));
+		return Math.max(0.4F, fit);
 	}
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
-		int x = (this.width - PANEL_WIDTH) / 2;
-		int y = (this.height - PANEL_HEIGHT) / 2;
-
 		context.fill(0, 0, this.width, this.height, 0x99000000);
+
+		float scale = uiScale();
+		this.panelScale = scale;
+		this.panelX = (this.width - PANEL_WIDTH * scale) / 2.0F;
+		this.panelY = (this.height - PANEL_HEIGHT * scale) / 2.0F;
+
+		context.pose().pushMatrix();
+		context.pose().translate(this.panelX, this.panelY);
+		context.pose().scale(scale, scale);
+
+		int x = 0;
+		int y = 0;
 
 		context.fill(x + 2, y + 2, x + PANEL_WIDTH + 2, y + PANEL_HEIGHT + 2, 0x66000000);
 		context.fill(x, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, panelBg());
 		context.fill(x, y, x + PANEL_WIDTH, y + HEADER_HEIGHT, headerBg());
 		border(context, x, y, PANEL_WIDTH, PANEL_HEIGHT, borderColor());
 
-		text(context, "НАСТРОЙКИ", x + PADDING, y + 11, 1.0F, LABEL_COLOR);
-		String brand = "CHERRY.PIZZA";
+		text(context, Lang.get("cherryprof.settings.title"), x + PADDING, y + 11, 1.0F, LABEL_COLOR);
+		String brand = Lang.get("cherryprof.profile.brand");
 		text(context, brand, x + PANEL_WIDTH - PADDING - scaledWidth(brand, 1.0F), y + 11, 1.0F,
 				ProfileConfig.get().accent());
-		context.fill(x + PADDING, y + HEADER_HEIGHT, x + PANEL_WIDTH - PADDING, y + HEADER_HEIGHT + 1, dividerColor());
+		context.fill(x + PADDING, y + HEADER_HEIGHT, x + PANEL_WIDTH - PADDING, y + HEADER_HEIGHT + 1,
+				dividerColor());
 
-		renderHueSlider(context, x, y);
+		renderHue(context, x, y);
+		renderOpacity(context, x, y);
+		renderSize(context, x, y);
+		renderStyle(context, x, y);
+		renderBlocks(context, x, y);
+		renderReset(context, x, y);
 
-		String hint = "Esc — назад";
+		String hint = Lang.get("cherryprof.common.back");
 		text(context, hint, x + PANEL_WIDTH - PADDING - scaledWidth(hint, 1.0F), y + PANEL_HEIGHT - 18, 1.0F,
 				HINT_COLOR);
+
+		context.pose().popMatrix();
 	}
 
-	private void renderHueSlider(GuiGraphicsExtractor context, int x, int y) {
+	private void renderHue(GuiGraphicsExtractor context, int x, int y) {
 		ProfileConfig config = ProfileConfig.get();
-		text(context, "ЦВЕТ ИНТЕРФЕЙСА", x + PADDING, y + 38, 1.0F, LABEL_COLOR);
+		text(context, Lang.get("cherryprof.settings.color"), x + PADDING, y + 38, 1.0F, LABEL_COLOR);
 
 		int sliderX = x + PADDING;
-		int sliderY = y + SLIDER_Y;
+		int sliderY = y + HUE_Y;
 
-		// Градиент всех оттенков — по две колонки на шаг, чтобы не тратить кадры.
+		// Градиент всех оттенков — по две колонки на шаг.
 		for (int i = 0; i < SLIDER_WIDTH; i += 2) {
 			int hue = Math.round(i / (float) (SLIDER_WIDTH - 1) * 359.0F);
 			context.fill(sliderX + i, sliderY, Math.min(sliderX + i + 2, sliderX + SLIDER_WIDTH),
 					sliderY + SLIDER_HEIGHT, ProfileConfig.colorForHue(hue));
 		}
 		border(context, sliderX, sliderY, SLIDER_WIDTH, SLIDER_HEIGHT, dividerColor());
+		handle(context, sliderX, sliderY, config.hue() / 359.0F);
 
-		// Ручка на выбранном оттенке.
-		int handleX = Math.round(sliderX + config.hue() / 359.0F * (SLIDER_WIDTH - 1));
-		context.fill(handleX - 2, sliderY - 3, handleX + 2, sliderY + SLIDER_HEIGHT + 3, 0xFFFFFFFF);
-		context.fill(handleX - 1, sliderY - 2, handleX + 1, sliderY + SLIDER_HEIGHT + 2, headerBg());
-
-		// Текущий цвет: образец и код.
-		int previewY = y + SLIDER_Y + SLIDER_HEIGHT + 8;
-		context.fill(x + PADDING, previewY, x + PADDING + 10, previewY + 10, config.accent());
-		border(context, x + PADDING, previewY, 10, 10, dividerColor());
-		text(context, String.format("#%06X", config.accent() & 0xFFFFFF), x + PADDING + 14, previewY + 1, 1.0F,
+		int infoY = y + HUE_Y + SLIDER_HEIGHT + 6;
+		context.fill(x + PADDING, infoY, x + PADDING + 10, infoY + 10, config.accent());
+		border(context, x + PADDING, infoY, 10, 10, dividerColor());
+		text(context, String.format("#%06X", config.accent() & 0xFFFFFF), x + PADDING + 14, infoY + 1, 1.0F,
 				TEXT_COLOR);
 
-		String degrees = config.hue() + "°";
-		String hint = "ОТТЕНОК " + degrees + "  (перетащи ползунок)";
-		text(context, hint, x + PANEL_WIDTH - PADDING - scaledWidth(hint, 1.0F), previewY + 1, 1.0F, HINT_COLOR);
-
-		text(context, "ШКАЛА K/D", x + PADDING, y + 96, 1.0F, LABEL_COLOR);
-		styleButton(context, x + PADDING, y + STYLE_Y, "ДУГА", ProfileConfig.KdStyle.ARC);
-		styleButton(context, x + PADDING + STYLE_WIDTH + STYLE_GAP, y + STYLE_Y, "ПОЛОСА",
-				ProfileConfig.KdStyle.BAR);
+		String hue = Lang.get("cherryprof.settings.hue", config.hue());
+		text(context, hue, x + PANEL_WIDTH - PADDING - scaledWidth(hue, 1.0F), infoY + 1, 1.0F, HINT_COLOR);
 	}
 
-	private void styleButton(GuiGraphicsExtractor context, int x, int y, String label,
-			ProfileConfig.KdStyle style) {
+	private void renderOpacity(GuiGraphicsExtractor context, int x, int y) {
+		ProfileConfig config = ProfileConfig.get();
+		float fraction = (config.opacity() - 0.35F) / (1.0F - 0.35F);
+
+		text(context, Lang.get("cherryprof.settings.opacity"), x + PADDING, y + 88, 1.0F, LABEL_COLOR);
+		int sliderY = y + OPACITY_Y;
+		context.fill(x + PADDING, sliderY, x + PADDING + SLIDER_WIDTH, sliderY + SLIDER_HEIGHT, fieldBg());
+		context.fill(x + PADDING, sliderY, x + PADDING + Math.round(SLIDER_WIDTH * fraction),
+				sliderY + SLIDER_HEIGHT, config.accent());
+		border(context, x + PADDING, sliderY, SLIDER_WIDTH, SLIDER_HEIGHT, dividerColor());
+		handle(context, x + PADDING, sliderY, fraction);
+
+		String value = Math.round(config.opacity() * 100.0F) + " %";
+		text(context, value, x + PANEL_WIDTH - PADDING - scaledWidth(value, 1.0F), y + 72, 1.0F, TEXT_COLOR);
+	}
+
+	private void renderSize(GuiGraphicsExtractor context, int x, int y) {
+		ProfileConfig config = ProfileConfig.get();
+		float fraction = (config.uiScale() - 0.75F) / (1.25F - 0.75F);
+
+		text(context, Lang.get("cherryprof.settings.size"), x + PADDING, y + 128, 1.0F, LABEL_COLOR);
+		int sliderY = y + SIZE_Y;
+		context.fill(x + PADDING, sliderY, x + PADDING + SLIDER_WIDTH, sliderY + SLIDER_HEIGHT, fieldBg());
+		context.fill(x + PADDING, sliderY, x + PADDING + Math.round(SLIDER_WIDTH * fraction),
+				sliderY + SLIDER_HEIGHT, config.accent());
+		border(context, x + PADDING, sliderY, SLIDER_WIDTH, SLIDER_HEIGHT, dividerColor());
+		handle(context, x + PADDING, sliderY, fraction);
+
+		String value = Math.round(config.uiScale() * 100.0F) + " %";
+		text(context, value, x + PANEL_WIDTH - PADDING - scaledWidth(value, 1.0F), y + 112, 1.0F, TEXT_COLOR);
+	}
+
+	private void renderStyle(GuiGraphicsExtractor context, int x, int y) {
+		text(context, Lang.get("cherryprof.settings.kd"), x + PADDING, y + 168, 1.0F, LABEL_COLOR);
+		styleButton(context, x + PADDING, y + STYLE_Y, Lang.get("cherryprof.settings.arc"),
+				ProfileConfig.KdStyle.ARC);
+		styleButton(context, x + PADDING + STYLE_WIDTH + STYLE_GAP, y + STYLE_Y,
+				Lang.get("cherryprof.settings.bar"), ProfileConfig.KdStyle.BAR);
+	}
+
+	private void renderBlocks(GuiGraphicsExtractor context, int x, int y) {
+		text(context, Lang.get("cherryprof.settings.blocks"), x + PADDING, y + 214, 1.0F, LABEL_COLOR);
+		toggleButton(context, x + PADDING, y + TOGGLE_Y, STYLE_WIDTH, Lang.get("cherryprof.settings.clan"),
+				ProfileConfig.get().showClan());
+		toggleButton(context, x + PADDING + STYLE_WIDTH + STYLE_GAP, y + TOGGLE_Y, STYLE_WIDTH,
+				Lang.get("cherryprof.settings.stats"), ProfileConfig.get().showStats());
+	}
+
+	private void renderReset(GuiGraphicsExtractor context, int x, int y) {
+		int bx = x + PANEL_WIDTH - PADDING - RESET_WIDTH;
+		int by = y + RESET_Y;
+		context.fill(bx, by, bx + RESET_WIDTH, by + RESET_HEIGHT, buttonBg());
+		border(context, bx, by, RESET_WIDTH, RESET_HEIGHT, borderColor());
+		String label = Lang.get("cherryprof.settings.reset");
+		text(context, label, bx + (RESET_WIDTH - scaledWidth(label, 1.0F)) / 2, by + 7, 1.0F, TEXT_COLOR);
+	}
+
+	private void styleButton(GuiGraphicsExtractor context, int x, int y, String label, ProfileConfig.KdStyle style) {
 		boolean selected = ProfileConfig.get().kdStyle() == style;
 		int accent = ProfileConfig.get().accent();
 
@@ -111,6 +204,21 @@ public class ProfileSettingsScreen extends Screen {
 
 		int textColor = selected ? accent : TEXT_COLOR;
 		text(context, label, x + (STYLE_WIDTH - scaledWidth(label, 1.0F)) / 2, y + 8, 1.0F, textColor);
+	}
+
+	private void toggleButton(GuiGraphicsExtractor context, int x, int y, int width, String label, boolean on) {
+		int accent = ProfileConfig.get().accent();
+		context.fill(x, y, x + width, y + TOGGLE_HEIGHT, on ? (accent & 0x00FFFFFF) | 0x33000000 : buttonBg());
+		border(context, x, y, width, TOGGLE_HEIGHT, on ? accent : borderColor());
+
+		int textColor = on ? accent : LABEL_COLOR;
+		text(context, label, x + (width - scaledWidth(label, 1.0F)) / 2, y + 7, 1.0F, textColor);
+	}
+
+	private void handle(GuiGraphicsExtractor context, int sliderX, int sliderY, float fraction) {
+		int handleX = Math.round(sliderX + fraction * (SLIDER_WIDTH - 1));
+		context.fill(handleX - 2, sliderY - 3, handleX + 2, sliderY + SLIDER_HEIGHT + 3, 0xFFFFFFFF);
+		context.fill(handleX - 1, sliderY - 2, handleX + 1, sliderY + SLIDER_HEIGHT + 2, headerBg());
 	}
 
 	private void border(GuiGraphicsExtractor context, int x, int y, int width, int height, int color) {
@@ -129,7 +237,8 @@ public class ProfileSettingsScreen extends Screen {
 	}
 
 	private int scaledWidth(String text, float scale) {
-		return Math.round(this.font.width(text) * scale);
+		Font renderer = this.font;
+		return Math.round(renderer.width(text) * scale);
 	}
 
 	/** Фон окна настроек — тёмный вариант выбранного оттенка. */
@@ -152,35 +261,66 @@ public class ProfileSettingsScreen extends Screen {
 		return ProfileConfig.get().shade(0.40F, 0.11F);
 	}
 
-	/** Фон невыбранной кнопки со шкалой. */
+	/** Фон невыбранной кнопки. */
 	private int buttonBg() {
 		return ProfileConfig.get().shade(0.45F, 0.13F);
 	}
 
+	/** Фон дорожки ползунка. */
+	private int fieldBg() {
+		return ProfileConfig.get().shade(0.40F, 0.16F);
+	}
+
 	@Override
 	public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
-		double mouseX = click.x();
-		double mouseY = click.y();
+		double mouseX = (click.x() - this.panelX) / this.panelScale;
+		double mouseY = (click.y() - this.panelY) / this.panelScale;
+
 		if (click.button() != 0) {
 			return super.mouseClicked(click, doubled);
 		}
 
-		int x = panelX();
-		int y = panelY();
-
-		if (insideSlider(mouseX, mouseY, x, y)) {
-			this.draggingHue = true;
-			applyHue(mouseX - (x + PADDING));
+		if (inside(mouseX, mouseY, PADDING, HUE_Y - 4, SLIDER_WIDTH, SLIDER_HEIGHT + 8)) {
+			this.drag = Drag.HUE;
+			applyDrag(mouseX);
+			return true;
+		}
+		if (inside(mouseX, mouseY, PADDING, OPACITY_Y - 4, SLIDER_WIDTH, SLIDER_HEIGHT + 8)) {
+			this.drag = Drag.OPACITY;
+			applyDrag(mouseX);
+			return true;
+		}
+		if (inside(mouseX, mouseY, PADDING, SIZE_Y - 4, SLIDER_WIDTH, SLIDER_HEIGHT + 8)) {
+			this.drag = Drag.SIZE;
+			applyDrag(mouseX);
 			return true;
 		}
 
-		if (inside(mouseX, mouseY, x + PADDING, y + STYLE_Y, STYLE_WIDTH, STYLE_HEIGHT)) {
+		if (inside(mouseX, mouseY, PADDING, STYLE_Y, STYLE_WIDTH, STYLE_HEIGHT)) {
+			playClick();
 			chooseStyle(ProfileConfig.KdStyle.ARC);
 			return true;
 		}
-		if (inside(mouseX, mouseY, x + PADDING + STYLE_WIDTH + STYLE_GAP, y + STYLE_Y, STYLE_WIDTH,
-				STYLE_HEIGHT)) {
+		if (inside(mouseX, mouseY, PADDING + STYLE_WIDTH + STYLE_GAP, STYLE_Y, STYLE_WIDTH, STYLE_HEIGHT)) {
+			playClick();
 			chooseStyle(ProfileConfig.KdStyle.BAR);
+			return true;
+		}
+
+		if (inside(mouseX, mouseY, PADDING, TOGGLE_Y, STYLE_WIDTH, TOGGLE_HEIGHT)) {
+			playClick();
+			toggleClan();
+			return true;
+		}
+		if (inside(mouseX, mouseY, PADDING + STYLE_WIDTH + STYLE_GAP, TOGGLE_Y, STYLE_WIDTH, TOGGLE_HEIGHT)) {
+			playClick();
+			toggleStats();
+			return true;
+		}
+
+		if (inside(mouseX, mouseY, PANEL_WIDTH - PADDING - RESET_WIDTH, RESET_Y, RESET_WIDTH, RESET_HEIGHT)) {
+			playClick();
+			reset();
 			return true;
 		}
 
@@ -189,8 +329,8 @@ public class ProfileSettingsScreen extends Screen {
 
 	@Override
 	public boolean mouseDragged(MouseButtonEvent click, double offsetX, double offsetY) {
-		if (this.draggingHue) {
-			applyHue(click.x() - (panelX() + PADDING));
+		if (this.drag != Drag.NONE) {
+			applyDrag((click.x() - this.panelX) / this.panelScale);
 			return true;
 		}
 		return super.mouseDragged(click, offsetX, offsetY);
@@ -198,22 +338,26 @@ public class ProfileSettingsScreen extends Screen {
 
 	@Override
 	public boolean mouseReleased(MouseButtonEvent click) {
-		if (this.draggingHue) {
-			this.draggingHue = false;
+		if (this.drag != Drag.NONE) {
+			this.drag = Drag.NONE;
 			ProfileConfig.get().save();
 			return true;
 		}
 		return super.mouseReleased(click);
 	}
 
-	private boolean insideSlider(double mouseX, double mouseY, int x, int y) {
-		// Немного шире ползунка, чтобы ручку было легко схватить.
-		return inside(mouseX, mouseY, x + PADDING, y + SLIDER_Y - 4, SLIDER_WIDTH, SLIDER_HEIGHT + 8);
-	}
+	/** Двигает выбранный ползунок по положению мыши. */
+	private void applyDrag(double mouseX) {
+		float fraction = Mth.clamp((float) ((mouseX - PADDING) / (SLIDER_WIDTH - 1)), 0.0F, 1.0F);
+		ProfileConfig config = ProfileConfig.get();
 
-	private void applyHue(double offset) {
-		float fraction = Mth.clamp((float) (offset / (SLIDER_WIDTH - 1)), 0.0F, 1.0F);
-		ProfileConfig.get().hue(Math.round(fraction * 359.0F));
+		switch (this.drag) {
+			case HUE -> config.hue(Math.round(fraction * 359.0F));
+			case OPACITY -> config.opacity(0.35F + fraction * (1.0F - 0.35F));
+			case SIZE -> config.uiScale(0.75F + fraction * (1.25F - 0.75F));
+			default -> {
+			}
+		}
 	}
 
 	private void chooseStyle(ProfileConfig.KdStyle style) {
@@ -223,12 +367,28 @@ public class ProfileSettingsScreen extends Screen {
 		CherryProfileClient.LOGGER.info("Профиль: шкала K/D — {}", style);
 	}
 
-	private int panelX() {
-		return (this.width - PANEL_WIDTH) / 2;
+	private void toggleClan() {
+		ProfileConfig config = ProfileConfig.get();
+		config.showClan(!config.showClan());
+		config.save();
 	}
 
-	private int panelY() {
-		return (this.height - PANEL_HEIGHT) / 2;
+	private void toggleStats() {
+		ProfileConfig config = ProfileConfig.get();
+		config.showStats(!config.showStats());
+		config.save();
+	}
+
+	private void reset() {
+		ProfileConfig config = ProfileConfig.get();
+		config.reset();
+		config.save();
+		CherryProfileClient.LOGGER.info("Профиль: настройки сброшены");
+	}
+
+	private void playClick() {
+		Minecraft.getInstance().getSoundManager()
+				.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
 	}
 
 	private static boolean inside(double mouseX, double mouseY, int x, int y, int width, int height) {

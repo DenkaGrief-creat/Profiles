@@ -3,8 +3,8 @@ package pizza.cherry.prof;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
+import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -20,31 +20,65 @@ public final class CherryProfileClient implements ClientModInitializer {
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
 			dispatcher.register(profileCommand("profile"));
 			dispatcher.register(profileCommand("p"));
+			dispatcher.register(compareCommand());
 		});
 	}
 
-	/** /profile и короткий /p делают одно и то же, включая подсказки ников. */
+	/**
+	 * /profile и короткий /p делают одно и то же, включая подсказки ников.
+	 * Без ника открывается профиль самого игрока.
+	 */
 	private static LiteralArgumentBuilder<FabricClientCommandSource> profileCommand(String name) {
 		return ClientCommands.literal(name)
+				.executes(context -> openProfile(context.getSource(), name, ownNickname()))
 				.then(ClientCommands.argument("nickname", StringArgumentType.word())
 						.suggests(NicknameSuggestions.INSTANCE)
-						.executes(context -> {
-							String nickname = StringArgumentType.getString(context, "nickname");
-							Minecraft client = Minecraft.getInstance();
+						.executes(context -> openProfile(context.getSource(), name,
+								StringArgumentType.getString(context, "nickname"))));
+	}
 
-							context.getSource().sendFeedback(Component.literal(
-									"Загружаю профиль " + nickname + " с cherry.pizza…"));
+	/** /compare <ник> <ник> — сравнение двух профилей. */
+	private static LiteralArgumentBuilder<FabricClientCommandSource> compareCommand() {
+		return ClientCommands.literal("compare")
+				.then(ClientCommands.argument("first", StringArgumentType.word())
+						.suggests(NicknameSuggestions.INSTANCE)
+						.then(ClientCommands.argument("second", StringArgumentType.word())
+								.suggests(NicknameSuggestions.INSTANCE)
+								.executes(context -> {
+									String first = StringArgumentType.getString(context, "first");
+									String second = StringArgumentType.getString(context, "second");
+									context.getSource().sendFeedback(Component.literal(
+											Lang.get("cherryprof.command.compareLoading", first, second)));
+									LOGGER.info("Команда /compare {} {}: получена", first, second);
+									Minecraft client = Minecraft.getInstance();
+									client.execute(() -> client.setScreen(new CompareScreen(first, second)));
+									return 1;
+								})));
+	}
 
-							LOGGER.info("Команда /{} {}: получена", name, nickname);
+	private static int openProfile(FabricClientCommandSource source, String name, String nickname) {
+		if (nickname == null || nickname.isBlank()) {
+			source.sendFeedback(Component.literal(Lang.get("cherryprof.command.noPlayer")));
+			return 0;
+		}
 
-							// The command runs while the chat screen is still open, and the chat
-							// closes itself right after. Queue the screen so it is not replaced.
-							client.execute(() -> {
-								LOGGER.info("Команда /{} {}: открываю окно профиля", name, nickname);
-								client.setScreen(new ProfileScreen(nickname));
-								LOGGER.info("Команда /{} {}: текущее окно — {}", name, nickname, client.screen);
-							});
-							return 1;
-						}));
+		Minecraft client = Minecraft.getInstance();
+		source.sendFeedback(Component.literal(Lang.get("cherryprof.command.loading", nickname)));
+		LOGGER.info("Команда /{} {}: получена", name, nickname);
+
+		// The command runs while the chat screen is still open, and the chat
+		// closes itself right after. Queue the screen so it is not replaced.
+		client.execute(() -> {
+			LOGGER.info("Команда /{} {}: открываю окно профиля", name, nickname);
+			client.setScreen(new ProfileScreen(nickname));
+			LOGGER.info("Команда /{} {}: текущее окно — {}", name, nickname, client.screen);
+		});
+		return 1;
+	}
+
+	/** Ник самого игрока или null в меню. */
+	private static String ownNickname() {
+		Minecraft client = Minecraft.getInstance();
+		return client.player == null ? null : client.player.getGameProfile().name();
 	}
 }
