@@ -51,19 +51,19 @@ public class ProfileScreen extends Screen {
 	private static final int ARC_CENTER_Y = 78;
 	private static final int ARC_RADIUS = 40;
 	private static final int ARC_THICKNESS = 7;
-	private static final int ARC_TRACK = 0xFF243441;
 
 	// Кнопка настроек — полупрозрачная, в правом верхнем углу карточки.
 	private static final int GEAR_SIZE = 16;
 	private static final int GEAR_OFFSET_X = PANEL_WIDTH - 24;
 	private static final int GEAR_OFFSET_Y = 6;
+	private static final int GEAR_ICON_SIZE = 12;
+	private static final int GEAR_TEXTURE_SIZE = 64;
+	/** Белая шестерёнка: белый цвет заменится цветом интерфейса. */
+	private static final Identifier GEAR_TEXTURE =
+			Identifier.fromNamespaceAndPath(CherryProfileClient.MOD_ID, "gui/gear");
 
-	private static final int BG_LEFT = 0xFF0B1015;
-	private static final int BG_RIGHT = 0xFF0E151A;
-	private static final int BORDER = 0xFF22303A;
-	private static final int DIVIDER = 0xFF1C2830;
-	private static final int BOX_BG = 0xFF0A1015;
-	private static final int BOX_BORDER = 0xFF273743;
+	// Фон, рамки и плашки окна тоже красятся выбранным оттенком —
+	// это тёмные варианты того же цвета, поэтому текст остаётся читаемым.
 	private static final int TEXT_COLOR = 0xFFFFFFFF;
 	private static final int LABEL_COLOR = 0xFF8C99A5;
 	private static final int GOOD_COLOR = 0xFF3FCB7E;
@@ -254,20 +254,20 @@ public class ProfileScreen extends Screen {
 	private void renderCard(GuiGraphicsExtractor context, int x, int y) {
 		// Тень, фон и рамка карточки.
 		context.fill(x + 2, y + 2, x + PANEL_WIDTH + 2, y + PANEL_HEIGHT + 2, a(0x66000000));
-		context.fill(x, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, a(BG_RIGHT));
-		context.fill(x, y, x + LEFT_WIDTH, y + PANEL_HEIGHT, a(BG_LEFT));
+		context.fill(x, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, a(bgRight()));
+		context.fill(x, y, x + LEFT_WIDTH, y + PANEL_HEIGHT, a(bgLeft()));
 
-		context.fill(x, y, x + PANEL_WIDTH, y + 1, a(BORDER));
-		context.fill(x, y + PANEL_HEIGHT - 1, x + PANEL_WIDTH, y + PANEL_HEIGHT, a(BORDER));
-		context.fill(x, y, x + 1, y + PANEL_HEIGHT, a(BORDER));
-		context.fill(x + PANEL_WIDTH - 1, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, a(BORDER));
-		context.fill(x + LEFT_WIDTH, y, x + LEFT_WIDTH + 1, y + PANEL_HEIGHT, a(DIVIDER));
+		context.fill(x, y, x + PANEL_WIDTH, y + 1, a(borderColor()));
+		context.fill(x, y + PANEL_HEIGHT - 1, x + PANEL_WIDTH, y + PANEL_HEIGHT, a(borderColor()));
+		context.fill(x, y, x + 1, y + PANEL_HEIGHT, a(borderColor()));
+		context.fill(x + PANEL_WIDTH - 1, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, a(borderColor()));
+		context.fill(x + LEFT_WIDTH, y, x + LEFT_WIDTH + 1, y + PANEL_HEIGHT, a(dividerColor()));
 
 		// Верхняя строка правой колонки.
 		text(context, "ПРОФИЛЬ ИГРОКА", x + CONTENT_LEFT, y + 12, 1.0F, LABEL_COLOR);
 		String brand = "CHERRY.PIZZA";
 		text(context, brand, x + CONTENT_RIGHT - 22 - scaledWidth(brand, 1.0F), y + 12, 1.0F, accent());
-		context.fill(x + CONTENT_LEFT, y + 26, x + CONTENT_RIGHT, y + 27, a(DIVIDER));
+		context.fill(x + CONTENT_LEFT, y + 26, x + CONTENT_RIGHT, y + 27, a(dividerColor()));
 	}
 
 	private void renderLoading(GuiGraphicsExtractor context, int x, int y) {
@@ -294,7 +294,7 @@ public class ProfileScreen extends Screen {
 		int boxX = x + AVATAR_X;
 		int boxY = y + AVATAR_Y;
 
-		context.fill(boxX - 1, boxY - 1, boxX + AVATAR_SIZE + 1, boxY + AVATAR_SIZE + 1, withAlpha(DIVIDER, alpha));
+		context.fill(boxX - 1, boxY - 1, boxX + AVATAR_SIZE + 1, boxY + AVATAR_SIZE + 1, withAlpha(dividerColor(), alpha));
 
 		if (this.avatarId != null && this.avatarWidth > 0 && this.avatarHeight > 0) {
 			// Кроп по центру, чтобы фото осталось квадратным.
@@ -324,7 +324,7 @@ public class ProfileScreen extends Screen {
 		if (badge != null) {
 			int chipWidth = this.font.width(badge) + 10;
 			int chipX = centerX - chipWidth / 2;
-			context.fill(chipX, y + PRIME_Y, chipX + chipWidth, y + PRIME_Y + 13, withAlpha(0xFF2B2210, alpha));
+			context.fill(chipX, y + PRIME_Y, chipX + chipWidth, y + PRIME_Y + 13, withAlpha(chipBg(), alpha));
 			context.fill(chipX, y + PRIME_Y + 12, chipX + chipWidth, y + PRIME_Y + 13, withAlpha(accent(), alpha));
 			centeredText(context, badge, centerX, y + PRIME_Y + 3, 1.0F, accent(), alpha);
 		}
@@ -360,7 +360,7 @@ public class ProfileScreen extends Screen {
 
 		int cursor = centerX - totalWidth / 2;
 		if (country != null) {
-			context.fill(cursor, rowY - 2, cursor + chipWidth, rowY + 11, withAlpha(0xFF1B2733, alpha));
+			context.fill(cursor, rowY - 2, cursor + chipWidth, rowY + 11, withAlpha(fieldBg(), alpha));
 			text(context, country, cursor + 3, rowY, 1.0F, 0xFFB9C6D2, alpha);
 			cursor += chipWidth + gap;
 		}
@@ -417,7 +417,7 @@ public class ProfileScreen extends Screen {
 		text(context, deaths, right - scaledWidth(deaths, 1.5F), y + 80, 1.5F, WARN_COLOR, alpha);
 		text(context, "СМЕРТИ", right - scaledWidth("СМЕРТИ", 1.0F), y + 94, 1.0F, WARN_COLOR, alpha);
 
-		context.fill(left, y + 104, right, y + 105, withAlpha(DIVIDER, alpha));
+		context.fill(left, y + 104, right, y + 105, withAlpha(dividerColor(), alpha));
 	}
 
 	/** Дуга K/D: полукруг, слева зелёные убийства, справа красные смерти. */
@@ -430,7 +430,7 @@ public class ProfileScreen extends Screen {
 		int centerX = x + CONTENT_MIDDLE;
 		int centerY = y + ARC_CENTER_Y;
 
-		arcRange(context, centerX, centerY, ARC_RADIUS, ARC_THICKNESS, 180.0F, 360.0F, ARC_TRACK, alpha);
+		arcRange(context, centerX, centerY, ARC_RADIUS, ARC_THICKNESS, 180.0F, 360.0F, trackColor(), alpha);
 
 		long total = this.data.kills() + this.data.deaths();
 		float boundary = total <= 0 ? 270.0F
@@ -453,7 +453,7 @@ public class ProfileScreen extends Screen {
 		text(context, deaths, right - scaledWidth(deaths, 1.5F), y + 44, 1.5F, WARN_COLOR, alpha);
 		text(context, "СМЕРТИ", right - scaledWidth("СМЕРТИ", 1.0F), y + 62, 1.0F, WARN_COLOR, alpha);
 
-		context.fill(left, y + 104, right, y + 105, withAlpha(DIVIDER, alpha));
+		context.fill(left, y + 104, right, y + 105, withAlpha(dividerColor(), alpha));
 	}
 
 	/**
@@ -532,35 +532,72 @@ public class ProfileScreen extends Screen {
 		boolean hovered = mouseX >= bx && mouseX < bx + GEAR_SIZE
 				&& mouseY >= by && mouseY < by + GEAR_SIZE;
 
-		int background = hovered ? 0xCC1B2733 : 0x99101820;
+		// Полупрозрачная кнопка: альфа остаётся, меняется только оттенок.
+		int background = withAlpha(fieldBg(), hovered ? 0.80F : 0.60F);
 		context.fill(bx, by, bx + GEAR_SIZE, by + GEAR_SIZE, a(background));
-		border(context, bx, by, GEAR_SIZE, GEAR_SIZE, a(hovered ? accent() : 0xFF2B3B47));
+		border(context, bx, by, GEAR_SIZE, GEAR_SIZE, a(hovered ? accent() : borderColor()));
 
 		int iconColor = hovered ? accent() : 0xFFB9C6D2;
-		renderGear(context, bx + GEAR_SIZE / 2, by + GEAR_SIZE / 2, a(iconColor), a(background));
+		renderGear(context, bx + GEAR_SIZE / 2, by + GEAR_SIZE / 2, a(iconColor));
 	}
 
-	/** Шестерёнка из пикселей: четыре зубца, тело и отверстие в центре. */
-	private void renderGear(GuiGraphicsExtractor context, int centerX, int centerY, int color, int holeColor) {
-		context.fill(centerX - 1, centerY - 7, centerX + 1, centerY - 5, color);
-		context.fill(centerX - 1, centerY + 5, centerX + 1, centerY + 7, color);
-		context.fill(centerX - 7, centerY - 1, centerX - 5, centerY + 1, color);
-		context.fill(centerX + 5, centerY - 1, centerX + 7, centerY + 1, color);
-
-		for (int dy = -5; dy < 5; dy++) {
-			int half = (int) Math.floor(Math.sqrt(Math.max(0.0, 25.0 - dy * dy)));
-			context.fill(centerX - half, centerY + dy, centerX + half, centerY + dy + 1, color);
-		}
-
-		for (int dy = -2; dy < 2; dy++) {
-			int half = (int) Math.floor(Math.sqrt(Math.max(0.0, 4.0 - dy * dy)));
-			context.fill(centerX - half, centerY + dy, centerX + half, centerY + dy + 1, holeColor);
-		}
+	/** Шестерёнка — картинка из ресурсов, подкрашенная цветом интерфейса. */
+	private void renderGear(GuiGraphicsExtractor context, int centerX, int centerY, int color) {
+		int left = centerX - GEAR_ICON_SIZE / 2;
+		int top = centerY - GEAR_ICON_SIZE / 2;
+		context.blit(RenderPipelines.GUI_TEXTURED, GEAR_TEXTURE, left, top, 0.0F, 0.0F,
+				GEAR_ICON_SIZE, GEAR_ICON_SIZE, GEAR_TEXTURE_SIZE, GEAR_TEXTURE_SIZE,
+				GEAR_TEXTURE_SIZE, GEAR_TEXTURE_SIZE, color);
 	}
 
 	/** Цвет интерфейса из настроек. */
 	private int accent() {
 		return ProfileConfig.get().accent();
+	}
+
+	/** Фон левой колонки. */
+	private int bgLeft() {
+		return ProfileConfig.get().shade(0.55F, 0.075F);
+	}
+
+	/** Фон правой колонки. */
+	private int bgRight() {
+		return ProfileConfig.get().shade(0.45F, 0.11F);
+	}
+
+	/** Внешняя рамка окна. */
+	private int borderColor() {
+		return ProfileConfig.get().shade(0.35F, 0.18F);
+	}
+
+	/** Разделители и линии. */
+	private int dividerColor() {
+		return ProfileConfig.get().shade(0.40F, 0.11F);
+	}
+
+	/** Фон плашек статистики. */
+	private int boxBg() {
+		return ProfileConfig.get().shade(0.50F, 0.07F);
+	}
+
+	/** Рамка плашек статистики. */
+	private int boxBorder() {
+		return ProfileConfig.get().shade(0.30F, 0.20F);
+	}
+
+	/** Пустая часть дуги K/D. */
+	private int trackColor() {
+		return ProfileConfig.get().shade(0.35F, 0.20F);
+	}
+
+	/** Фон плашки статуса под фото. */
+	private int chipBg() {
+		return ProfileConfig.get().shade(0.55F, 0.16F);
+	}
+
+	/** Фон кнопки настроек и плашки страны. */
+	private int fieldBg() {
+		return ProfileConfig.get().shade(0.40F, 0.16F);
 	}
 
 	@Override
@@ -613,8 +650,8 @@ public class ProfileScreen extends Screen {
 
 	/** Рамка с закруглёнными углами, как у карточек статистики. */
 	private void frame(GuiGraphicsExtractor context, int x, int y, int width, int height, float alpha) {
-		int border = withAlpha(BOX_BORDER, alpha);
-		int background = withAlpha(BOX_BG, alpha);
+		int border = withAlpha(boxBorder(), alpha);
+		int background = withAlpha(boxBg(), alpha);
 
 		// Фон с вырезанными углами.
 		context.fill(x + 2, y + 1, x + width - 2, y + height - 1, background);

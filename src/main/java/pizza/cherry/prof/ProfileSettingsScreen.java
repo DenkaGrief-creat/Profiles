@@ -26,11 +26,6 @@ public class ProfileSettingsScreen extends Screen {
 	private static final int STYLE_HEIGHT = 24;
 	private static final int STYLE_GAP = 12;
 
-	private static final int BG = 0xFF0E151A;
-	private static final int HEADER_BG = 0xFF0B1015;
-	private static final int BORDER = 0xFF22303A;
-	private static final int DIVIDER = 0xFF1C2830;
-	private static final int BUTTON_BG = 0xFF101A21;
 	private static final int TEXT_COLOR = 0xFFFFFFFF;
 	private static final int LABEL_COLOR = 0xFF8C99A5;
 	private static final int HINT_COLOR = 0xFF55606B;
@@ -51,15 +46,15 @@ public class ProfileSettingsScreen extends Screen {
 		context.fill(0, 0, this.width, this.height, 0x99000000);
 
 		context.fill(x + 2, y + 2, x + PANEL_WIDTH + 2, y + PANEL_HEIGHT + 2, 0x66000000);
-		context.fill(x, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, BG);
-		context.fill(x, y, x + PANEL_WIDTH, y + HEADER_HEIGHT, HEADER_BG);
-		border(context, x, y, PANEL_WIDTH, PANEL_HEIGHT, BORDER);
+		context.fill(x, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, panelBg());
+		context.fill(x, y, x + PANEL_WIDTH, y + HEADER_HEIGHT, headerBg());
+		border(context, x, y, PANEL_WIDTH, PANEL_HEIGHT, borderColor());
 
 		text(context, "НАСТРОЙКИ", x + PADDING, y + 11, 1.0F, LABEL_COLOR);
 		String brand = "CHERRY.PIZZA";
 		text(context, brand, x + PANEL_WIDTH - PADDING - scaledWidth(brand, 1.0F), y + 11, 1.0F,
 				ProfileConfig.get().accent());
-		context.fill(x + PADDING, y + HEADER_HEIGHT, x + PANEL_WIDTH - PADDING, y + HEADER_HEIGHT + 1, DIVIDER);
+		context.fill(x + PADDING, y + HEADER_HEIGHT, x + PANEL_WIDTH - PADDING, y + HEADER_HEIGHT + 1, dividerColor());
 
 		renderHueSlider(context, x, y);
 
@@ -81,17 +76,17 @@ public class ProfileSettingsScreen extends Screen {
 			context.fill(sliderX + i, sliderY, Math.min(sliderX + i + 2, sliderX + SLIDER_WIDTH),
 					sliderY + SLIDER_HEIGHT, ProfileConfig.colorForHue(hue));
 		}
-		border(context, sliderX, sliderY, SLIDER_WIDTH, SLIDER_HEIGHT, DIVIDER);
+		border(context, sliderX, sliderY, SLIDER_WIDTH, SLIDER_HEIGHT, dividerColor());
 
 		// Ручка на выбранном оттенке.
 		int handleX = Math.round(sliderX + config.hue() / 359.0F * (SLIDER_WIDTH - 1));
 		context.fill(handleX - 2, sliderY - 3, handleX + 2, sliderY + SLIDER_HEIGHT + 3, 0xFFFFFFFF);
-		context.fill(handleX - 1, sliderY - 2, handleX + 1, sliderY + SLIDER_HEIGHT + 2, 0xFF0B1015);
+		context.fill(handleX - 1, sliderY - 2, handleX + 1, sliderY + SLIDER_HEIGHT + 2, headerBg());
 
 		// Текущий цвет: образец и код.
 		int previewY = y + SLIDER_Y + SLIDER_HEIGHT + 8;
 		context.fill(x + PADDING, previewY, x + PADDING + 10, previewY + 10, config.accent());
-		border(context, x + PADDING, previewY, 10, 10, DIVIDER);
+		border(context, x + PADDING, previewY, 10, 10, dividerColor());
 		text(context, String.format("#%06X", config.accent() & 0xFFFFFF), x + PADDING + 14, previewY + 1, 1.0F,
 				TEXT_COLOR);
 
@@ -111,8 +106,8 @@ public class ProfileSettingsScreen extends Screen {
 		int accent = ProfileConfig.get().accent();
 
 		context.fill(x, y, x + STYLE_WIDTH, y + STYLE_HEIGHT,
-				selected ? (accent & 0x00FFFFFF) | 0x33000000 : BUTTON_BG);
-		border(context, x, y, STYLE_WIDTH, STYLE_HEIGHT, selected ? accent : BORDER);
+				selected ? (accent & 0x00FFFFFF) | 0x33000000 : buttonBg());
+		border(context, x, y, STYLE_WIDTH, STYLE_HEIGHT, selected ? accent : borderColor());
 
 		int textColor = selected ? accent : TEXT_COLOR;
 		text(context, label, x + (STYLE_WIDTH - scaledWidth(label, 1.0F)) / 2, y + 8, 1.0F, textColor);
@@ -135,6 +130,31 @@ public class ProfileSettingsScreen extends Screen {
 
 	private int scaledWidth(String text, float scale) {
 		return Math.round(this.font.width(text) * scale);
+	}
+
+	/** Фон окна настроек — тёмный вариант выбранного оттенка. */
+	private int panelBg() {
+		return ProfileConfig.get().shade(0.45F, 0.11F);
+	}
+
+	/** Верхняя полоса окна настроек. */
+	private int headerBg() {
+		return ProfileConfig.get().shade(0.55F, 0.075F);
+	}
+
+	/** Рамка окна настроек. */
+	private int borderColor() {
+		return ProfileConfig.get().shade(0.35F, 0.18F);
+	}
+
+	/** Разделители окна настроек. */
+	private int dividerColor() {
+		return ProfileConfig.get().shade(0.40F, 0.11F);
+	}
+
+	/** Фон невыбранной кнопки со шкалой. */
+	private int buttonBg() {
+		return ProfileConfig.get().shade(0.45F, 0.13F);
 	}
 
 	@Override

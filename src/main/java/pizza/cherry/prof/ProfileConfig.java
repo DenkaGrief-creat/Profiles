@@ -13,8 +13,9 @@ import net.fabricmc.loader.api.FabricLoader;
  * Настройки мода: цвет интерфейса и вид шкалы K/D. Хранятся в
  * config/cherryprof.json, применяются сразу и переживают перезапуск.
  *
- * <p>Цвет задаётся оттенком (0–359), насыщенность и яркость постоянные,
- * поэтому ползунок даёт любой цвет, но всегда читаемый на тёмном фоне.
+ * <p>Цвет задаётся оттенком (0–359): из него собираются и яркие надписи,
+ * и тёмные панели окна. Насыщенность и яркость панелей постоянные,
+ * поэтому любой оттенок остаётся читаемым на тёмном фоне.
  */
 public final class ProfileConfig {
 	public static final int DEFAULT_HUE = 42;
@@ -77,9 +78,14 @@ public final class ProfileConfig {
 		return FabricLoader.getInstance().getConfigDir().resolve("cherryprof.json");
 	}
 
-	/** Цвет интерфейса, собранный из оттенка. */
+	/** Яркий цвет интерфейса, собранный из оттенка. */
 	public int accent() {
-		return colorForHue(hue);
+		return hueColor(hue, SATURATION, BRIGHTNESS);
+	}
+
+	/** Тёмный оттенок того же цвета — для фона, рамок и плашек окна. */
+	public int shade(float saturation, float brightness) {
+		return hueColor(hue, saturation, brightness);
 	}
 
 	public int hue() {
@@ -98,47 +104,52 @@ public final class ProfileConfig {
 		this.kdStyle = style;
 	}
 
-	/** Оттенок 0–359 в цвет ARGB при постоянных насыщенности и яркости. */
+	/** Яркий цвет для любого оттенка — нужен для градиента на ползунке. */
 	public static int colorForHue(int hue) {
+		return hueColor(hue, SATURATION, BRIGHTNESS);
+	}
+
+	/** Оттенок 0–359 в цвет ARGB с заданными насыщенностью и яркостью. */
+	public static int hueColor(int hue, float saturation, float brightness) {
 		float sector = Math.floorMod(hue, 360) / 60.0F;
 		int index = (int) Math.floor(sector);
 		float fraction = sector - index;
 
-		float p = BRIGHTNESS * (1.0F - SATURATION);
-		float q = BRIGHTNESS * (1.0F - SATURATION * fraction);
-		float t = BRIGHTNESS * (1.0F - SATURATION * (1.0F - fraction));
+		float p = brightness * (1.0F - saturation);
+		float q = brightness * (1.0F - saturation * fraction);
+		float t = brightness * (1.0F - saturation * (1.0F - fraction));
 
 		float red;
 		float green;
 		float blue;
 		switch (index % 6) {
 			case 0 -> {
-				red = BRIGHTNESS;
+				red = brightness;
 				green = t;
 				blue = p;
 			}
 			case 1 -> {
 				red = q;
-				green = BRIGHTNESS;
+				green = brightness;
 				blue = p;
 			}
 			case 2 -> {
 				red = p;
-				green = BRIGHTNESS;
+				green = brightness;
 				blue = t;
 			}
 			case 3 -> {
 				red = p;
 				green = q;
-				blue = BRIGHTNESS;
+				blue = brightness;
 			}
 			case 4 -> {
 				red = t;
 				green = p;
-				blue = BRIGHTNESS;
+				blue = brightness;
 			}
 			default -> {
-				red = BRIGHTNESS;
+				red = brightness;
 				green = p;
 				blue = q;
 			}
