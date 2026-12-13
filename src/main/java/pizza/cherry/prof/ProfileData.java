@@ -18,6 +18,8 @@ import java.util.Locale;
  * @param damage          статистика "given_damage" — нанесённый урон
  * @param bombPlants      статистика "bomb_plant" — поставленные бомбы
  * @param bombDefuses     статистика "bomb_defuse" — разминированные бомбы
+ * @param receivedDamage  статистика "received_damage" — полученный урон
+ * @param pickups         статистика "pickup_item" — поднятые предметы
  * @param playtimeMinutes статистика "playtime" — сайт отдаёт минуты
  * @param registeredAt    дата регистрации
  * @param mailSha256      SHA-256 почты аккаунта, из него сайт делает ссылку на аватар
@@ -35,6 +37,8 @@ public record ProfileData(
 		long damage,
 		long bombPlants,
 		long bombDefuses,
+		long receivedDamage,
+		long pickups,
 		long playtimeMinutes,
 		Instant registeredAt,
 		String mailSha256
@@ -93,6 +97,11 @@ public record ProfileData(
 
 	public String playtimeHoursText() {
 		return String.format(Locale.ROOT, "%.1f ч", playtimeHours());
+	}
+
+	/** Доля полученного урона от нанесённого — для сравнения двух игроков. */
+	public double damageRatio() {
+		return damage <= 0 ? 0.0 : (double) damage / (double) Math.max(1L, receivedDamage);
 	}
 
 	/** Доля убийств от выстрелов — единственная «точность», которую отдаёт сайт. */
