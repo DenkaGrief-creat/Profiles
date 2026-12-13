@@ -6,6 +6,8 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
@@ -22,6 +24,13 @@ public final class CherryProfileClient implements ClientModInitializer {
 			dispatcher.register(profileCommand("p"));
 			dispatcher.register(compareCommand());
 		});
+
+		// Ответ на /stats <ник> приходит обычным сообщением сервера. Собираем его здесь,
+		// а завершаем запрос в тике, когда сервер перестал присылать строки.
+		ClientReceiveMessageEvents.GAME.register((message, overlay) -> ProfileStats.onMessage(message));
+		ClientReceiveMessageEvents.CHAT.register((message, signedMessage, sender, params, timestamp) ->
+				ProfileStats.onMessage(message));
+		ClientTickEvents.END_CLIENT_TICK.register(client -> ProfileStats.tick());
 	}
 
 	/**

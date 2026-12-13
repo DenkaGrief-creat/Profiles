@@ -130,6 +130,8 @@ public class ProfileScreen extends Screen {
 
 	/** Данные из памяти показываются сразу, без ожидания сайта. */
 	private void startLoading(boolean force) {
+		// Серверный рейтинг доступен только через /stats — просим его параллельно с сайтом.
+		ProfileStats.request(this.requestedName, force);
 		if (!force) {
 			ProfileData cached = ProfileCache.profile(this.requestedName);
 			if (cached != null) {
@@ -696,7 +698,8 @@ public class ProfileScreen extends Screen {
 				String.format(Locale.ROOT, "%.1f %%", this.data.accuracyPercent() * count),
 				GOOD_COLOR, alpha, "cherryprof.tip.accuracy");
 		statBox(context, x + STAT_COLUMN_2_X, y + STAT_ROW_1_Y, "cherryprof.profile.mmr",
-				formatCount(this.data.mmr()), accent(), alpha, "cherryprof.tip.mmr");
+				ProfileStats.displayRating(this.requestedName, this.data.mmr()), accent(), alpha,
+				"cherryprof.tip.rating");
 		statBox(context, x + STAT_COLUMN_3_X, y + STAT_ROW_1_Y, "cherryprof.profile.playtime",
 				playtimeText(shownMinutes), TEXT_COLOR, alpha, "cherryprof.tip.playtime");
 
@@ -722,7 +725,9 @@ public class ProfileScreen extends Screen {
 			return;
 		}
 
-		String text = Lang.get(tip);
+		String text = "cherryprof.tip.rating".equals(tip)
+				? ProfileStats.tooltip(this.requestedName)
+				: Lang.get(tip);
 		int width = scaledWidth(text, 1.0F) + 8;
 		int tx = Math.round(mouseX) + 8;
 		int ty = Math.round(mouseY) - 12;
@@ -740,7 +745,7 @@ public class ProfileScreen extends Screen {
 			return null;
 		}
 		String[][] boxes = {
-				{"cherryprof.tip.accuracy", "cherryprof.tip.mmr", "cherryprof.tip.playtime"},
+				{"cherryprof.tip.accuracy", "cherryprof.tip.rating", "cherryprof.tip.playtime"},
 				{"cherryprof.tip.damage", "cherryprof.tip.bombsPlanted", "cherryprof.tip.bombsDefused"},
 				{"cherryprof.tip.shots", "cherryprof.tip.received", "cherryprof.tip.picks"}
 		};
