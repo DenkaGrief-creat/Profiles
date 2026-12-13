@@ -935,6 +935,7 @@ public class ProfileScreen extends Screen {
 	@Override
 	public void onClose() {
 		CherryProfileClient.LOGGER.info("Профиль {}: окно закрыто", this.requestedName);
+		ProfileStats.releaseScreen(this);
 		if (this.avatarId != null) {
 			Minecraft.getInstance().getTextureManager().release(this.avatarId);
 			this.avatarId = null;

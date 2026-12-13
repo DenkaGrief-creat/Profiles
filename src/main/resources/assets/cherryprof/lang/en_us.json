@@ -47,6 +47,8 @@
   "cherryprof.settings.blocks": "WINDOW BLOCKS",
   "cherryprof.settings.clan": "CLAN AND COUNTRY",
   "cherryprof.settings.stats": "STATS",
+  "cherryprof.settings.rating.server": "RATING: SERVER",
+  "cherryprof.settings.rating.site": "RATING: SITE",
   "cherryprof.settings.reset": "RESET",
   "cherryprof.settings.hue": "HUE %s°",
   "cherryprof.compare.title": "COMPARE",

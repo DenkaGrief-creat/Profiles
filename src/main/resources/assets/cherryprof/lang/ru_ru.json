@@ -47,6 +47,8 @@
   "cherryprof.settings.blocks": "БЛОКИ ОКНА",
   "cherryprof.settings.clan": "КЛАН И СТРАНА",
   "cherryprof.settings.stats": "СТАТИСТИКА",
+  "cherryprof.settings.rating.server": "РЕЙТИНГ: СЕРВЕР",
+  "cherryprof.settings.rating.site": "РЕЙТИНГ: САЙТ",
   "cherryprof.settings.reset": "СБРОС",
   "cherryprof.settings.hue": "ОТТЕНОК %s°",
   "cherryprof.compare.title": "СРАВНЕНИЕ",
