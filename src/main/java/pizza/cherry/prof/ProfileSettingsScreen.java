@@ -16,7 +16,7 @@ import net.minecraft.util.math.MathHelper;
  */
 public class ProfileSettingsScreen extends Screen {
 	private static final int PANEL_WIDTH = 340;
-	private static final int PANEL_HEIGHT = 290;
+	private static final int PANEL_HEIGHT = 344;
 	private static final int PADDING = 16;
 	private static final int HEADER_HEIGHT = 28;
 
@@ -35,7 +35,9 @@ public class ProfileSettingsScreen extends Screen {
 	private static final int TOGGLE_Y = 226;
 	private static final int TOGGLE_HEIGHT = 22;
 
-	private static final int RESET_Y = 258;
+	private static final int RATING_Y = 252;
+
+	private static final int RESET_Y = 284;
 	private static final int RESET_WIDTH = 148;
 	private static final int RESET_HEIGHT = 22;
 
@@ -178,11 +180,16 @@ public class ProfileSettingsScreen extends Screen {
 	}
 
 	private void renderBlocks(DrawContext context, int x, int y) {
+		ProfileConfig config = ProfileConfig.get();
 		text(context, Lang.get("cherryprof.settings.blocks"), x + PADDING, y + 214, 1.0F, LABEL_COLOR);
 		toggleButton(context, x + PADDING, y + TOGGLE_Y, STYLE_WIDTH, Lang.get("cherryprof.settings.clan"),
-				ProfileConfig.get().showClan());
+				config.showClan());
 		toggleButton(context, x + PADDING + STYLE_WIDTH + STYLE_GAP, y + TOGGLE_Y, STYLE_WIDTH,
-				Lang.get("cherryprof.settings.stats"), ProfileConfig.get().showStats());
+				Lang.get("cherryprof.settings.stats"), config.showStats());
+		toggleButton(context, x + PADDING, y + RATING_Y, SLIDER_WIDTH,
+				Lang.get(config.serverRating() ? "cherryprof.settings.rating.server"
+						: "cherryprof.settings.rating.site"),
+				config.serverRating());
 	}
 
 	private void renderReset(DrawContext context, int x, int y) {
@@ -317,6 +324,11 @@ public class ProfileSettingsScreen extends Screen {
 			toggleStats();
 			return true;
 		}
+		if (inside(mouseX, mouseY, PADDING, RATING_Y, SLIDER_WIDTH, TOGGLE_HEIGHT)) {
+			playClick();
+			toggleServerRating();
+			return true;
+		}
 
 		if (inside(mouseX, mouseY, PANEL_WIDTH - PADDING - RESET_WIDTH, RESET_Y, RESET_WIDTH, RESET_HEIGHT)) {
 			playClick();
@@ -379,6 +391,14 @@ public class ProfileSettingsScreen extends Screen {
 		config.save();
 	}
 
+	private void toggleServerRating() {
+		ProfileConfig config = ProfileConfig.get();
+		config.serverRating(!config.serverRating());
+		config.save();
+		CherryProfileClient.LOGGER.info("Профиль: рейтинг — {}",
+				config.serverRating() ? "с сервера (/stats)" : "с сайта");
+	}
+
 	private void reset() {
 		ProfileConfig config = ProfileConfig.get();
 		config.reset();
@@ -397,6 +417,8 @@ public class ProfileSettingsScreen extends Screen {
 
 	@Override
 	public void close() {
+		ProfileStats.releaseScreen(this);
 		this.client.setScreen(this.parent);
+		ProfileStats.rememberScreen(this.parent);
 	}
 }

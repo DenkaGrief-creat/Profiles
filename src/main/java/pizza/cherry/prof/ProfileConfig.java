@@ -10,8 +10,9 @@ import com.google.gson.GsonBuilder;
 import net.fabricmc.loader.api.FabricLoader;
 
 /**
- * Настройки мода: цвет интерфейса и вид шкалы K/D. Хранятся в
- * config/cherryprof.json, применяются сразу и переживают перезапуск.
+ * Настройки мода: цвет интерфейса, вид шкалы K/D, прозрачность, размер окна,
+ * видимые блоки и источник рейтинга. Хранятся в config/cherryprof.json,
+ * применяются сразу и переживают перезапуск.
  *
  * <p>Цвет задаётся оттенком (0–359): из него собираются и яркие надписи,
  * и тёмные панели окна. Насыщенность и яркость панелей постоянные,
@@ -39,6 +40,8 @@ public final class ProfileConfig {
 	private float uiScale = DEFAULT_SCALE;
 	private boolean showClan = true;
 	private boolean showStats = true;
+	// Boolean, а не boolean: в старых конфигах поля нет, и по умолчанию оно включено.
+	private Boolean serverRating;
 
 	private ProfileConfig() {
 	}
@@ -66,6 +69,7 @@ public final class ProfileConfig {
 				config.uiScale = clamp(saved.uiScale, 0.75F, 1.25F, DEFAULT_SCALE);
 				config.showClan = saved.showClan;
 				config.showStats = saved.showStats;
+				config.serverRating = saved.serverRating == null ? Boolean.TRUE : saved.serverRating;
 			}
 		} catch (Exception e) {
 			CherryProfileClient.LOGGER.warn("Настройки профиля не прочитаны, беру значения по умолчанию", e);
@@ -130,6 +134,7 @@ public final class ProfileConfig {
 		this.uiScale = DEFAULT_SCALE;
 		this.showClan = true;
 		this.showStats = true;
+		this.serverRating = Boolean.TRUE;
 	}
 
 	/** Прозрачность окна: 0.35 — почти прозрачное, 1 — плотный фон. */
@@ -164,6 +169,15 @@ public final class ProfileConfig {
 
 	public void showStats(boolean value) {
 		this.showStats = value;
+	}
+
+	/** Брать ли рейтинг с игрового сервера через /stats (иначе — MMR с сайта). */
+	public boolean serverRating() {
+		return this.serverRating == null || this.serverRating;
+	}
+
+	public void serverRating(boolean value) {
+		this.serverRating = value;
 	}
 
 	/** Яркий цвет для любого оттенка — нужен для градиента на ползунке. */

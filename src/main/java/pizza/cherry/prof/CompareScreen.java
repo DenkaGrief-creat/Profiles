@@ -284,6 +284,7 @@ public class CompareScreen extends Screen {
 	@Override
 	public void close() {
 		CherryProfileClient.LOGGER.info("Сравнение {} и {}: окно закрыто", this.firstName, this.secondName);
+		ProfileStats.releaseScreen(this);
 		super.close();
 	}
 }

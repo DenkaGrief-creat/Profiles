@@ -9,6 +9,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.text.Text;
 
 /**
@@ -38,6 +39,13 @@ public final class ProfileStats {
 			"(?iuU)\\b(?:rank|ранг|титул|звание|лига|место)\\b[^\\p{L}\\p{N}]{0,6}([\\p{L}\\p{N} _+\\-]{1,40})");
 
 	private static final Map<String, Saved> SAVED = new ConcurrentHashMap<>();
+
+	/** Последний ник, для которого сервер не знает команду /stats (чтобы не спамить в лог). */
+	private static String noCommandNickname;
+
+	/** Сколько времени закрывать серверное окно, которое /stats открывает вместо профиля. */
+	private static long screenGuardUntil;
+	private static Screen lastOurScreen;
 
 	private static String pendingNickname;
 	private static long pendingStarted;
@@ -98,10 +106,29 @@ public final class ProfileStats {
 			return;
 		}
 
-		MinecraftClient client = MinecraftClient.getInstance();
-		if (client.getNetworkHandler() == null || client.player == null) {
+		// В настройках можно оставить только рейтинг с сайта — тогда команду не шлём.
+		if (!ProfileConfig.get().serverRating()) {
 			return;
 		}
+
+		MinecraftClient client = MinecraftClient.getInstance();
+		var handler = client.getNetworkHandler();
+		if (handler == null || client.player == null) {
+			return;
+		}
+
+		// Не отправляем /stats, если сервер такую команду не зарегистрировал:
+		// иначе в чат придёт «Unknown command», а рейтинга всё равно не будет.
+		var dispatcher = handler.getCommandDispatcher();
+		if (dispatcher == null || dispatcher.getRoot().getChild("stats") == null) {
+			if (!nick.equalsIgnoreCase(noCommandNickname)) {
+				noCommandNickname = nick;
+				CherryProfileClient.LOGGER.info(
+						"Профиль {}: на сервере нет команды /stats, рейтинг будет с сайта", nick);
+			}
+			return;
+		}
+		noCommandNickname = null;
 
 		String key = nick.toLowerCase(Locale.ROOT);
 		long now = System.currentTimeMillis();
@@ -127,7 +154,14 @@ public final class ProfileStats {
 		}
 
 		CherryProfileClient.LOGGER.info("Профиль {}: запрашиваю рейтинг командой /stats {}", nick, nick);
-		client.getNetworkHandler().sendChatCommand("stats " + nick);
+		// Наше окно уже открыто — запоминаем его, чтобы вернуть после серверного.
+		Screen current = client.currentScreen;
+		if (current instanceof ProfileScreen || current instanceof ProfileSettingsScreen
+				|| current instanceof CompareScreen) {
+			lastOurScreen = current;
+		}
+		screenGuardUntil = now + RESPONSE_TIMEOUT_MS;
+		handler.sendChatCommand("stats " + nick);
 	}
 
 	/** Вызывается из события чата; собирает строки текущего ответа. */
@@ -158,10 +192,12 @@ public final class ProfileStats {
 
 	/** Вызывается каждый клиентский тик: закрывает запрос, когда сервер закончил отвечать. */
 	public static void tick() {
+		MinecraftClient client = MinecraftClient.getInstance();
+		guardProfileScreen(client);
+
 		if (pendingNickname == null) {
 			return;
 		}
-		MinecraftClient client = MinecraftClient.getInstance();
 		long now = System.currentTimeMillis();
 		boolean disconnected = client.getNetworkHandler() == null || client.player == null;
 		boolean timedOut = now >= pendingDeadline;
@@ -172,8 +208,72 @@ public final class ProfileStats {
 		}
 	}
 
+	/**
+	 * Сервер отвечает на /stats своим окном (сундук, книга и т. п.), и оно перекрывает
+	 * профиль. Пока ждём ответ, любое чужое окно закрываем и сразу возвращаем наше.
+	 * Окно сервера успевает открыться только внутри тика, до отрисовки, поэтому игрок
+	 * его не видит.
+	 */
+	private static void guardProfileScreen(MinecraftClient client) {
+		if (System.currentTimeMillis() > screenGuardUntil) {
+			return;
+		}
+		// Смерть или выход с сервера важнее профиля: такие окна не перекрываем.
+		if (client.getNetworkHandler() == null || client.player == null || !client.player.isAlive()) {
+			lastOurScreen = null;
+			return;
+		}
+
+		Screen current = client.currentScreen;
+		if (current == null) {
+			// Профиль закрыли сами — возвращать некуда.
+			lastOurScreen = null;
+			return;
+		}
+		if (isSystemScreen(current)) {
+			// Экран смерти, выхода или загрузки не перекрываем.
+			lastOurScreen = null;
+			return;
+		}
+		if (current instanceof ProfileScreen || current instanceof ProfileSettingsScreen
+				|| current instanceof CompareScreen) {
+			lastOurScreen = current;
+			return;
+		}
+		if (lastOurScreen != null) {
+			CherryProfileClient.LOGGER.info("Профиль: серверное окно /stats закрыто, возвращаю профиль");
+			client.setScreen(lastOurScreen);
+		}
+	}
+
+	/** Системные окна, которые нельзя закрывать вместо серверного /stats. */
+	private static boolean isSystemScreen(Screen screen) {
+		String name = screen.getClass().getSimpleName();
+		return name.equals("DeathScreen") || name.equals("DisconnectedScreen")
+				|| name.equals("TitleScreen") || name.equals("ProgressScreen")
+				|| name.equals("DownloadingTerrainScreen");
+	}
+
+	/** Наше окно закрыли сами — больше не возвращаем его вместо серверных окон. */
+	public static void releaseScreen(Screen screen) {
+		if (lastOurScreen == screen) {
+			lastOurScreen = null;
+		}
+	}
+
+	/** Запоминает наше окно, чтобы вернуть его после серверного окна /stats. */
+	public static void rememberScreen(Screen screen) {
+		if (screen instanceof ProfileScreen || screen instanceof ProfileSettingsScreen
+				|| screen instanceof CompareScreen) {
+			lastOurScreen = screen;
+		}
+	}
+
 	/** Рейтинг для отображения: серверный, а если его нет — значение с сайта. */
 	public static String displayRating(String nickname, long siteMmr) {
+		if (!ProfileConfig.get().serverRating()) {
+			return formatNumber(siteMmr);
+		}
 		Saved saved = get(nickname);
 		if (saved != null && saved.hasRating()) {
 			return formatNumber(saved.rating);
@@ -186,6 +286,9 @@ public final class ProfileStats {
 
 	/** Подсказка для блока рейтинга: показывает источник и, если есть, ранг. */
 	public static String tooltip(String nickname) {
+		if (!ProfileConfig.get().serverRating()) {
+			return Lang.get("cherryprof.tip.mmr");
+		}
 		Saved saved = get(nickname);
 		if (saved != null && (saved.hasRating() || saved.hasRank())) {
 			if (saved.hasRank()) {

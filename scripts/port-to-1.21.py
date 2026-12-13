@@ -58,6 +58,7 @@ REPLACEMENTS = [
     # Методы и поля.
     ("Minecraft.getInstance().setScreen", "this.client.setScreen"),
     (".getConnection()", ".getNetworkHandler()"),
+    (".getCommands()", ".getCommandDispatcher()"),
     (".sendCommand(", ".sendChatCommand("),
     ("extractRenderState(", "render("),
     ("public void onClose()", "public void close()"),

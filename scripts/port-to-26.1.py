@@ -31,6 +31,7 @@ RENAMED = [
     "ProfileScreen.java",
     "ProfileSettingsScreen.java",
     "CompareScreen.java",
+    "ProfileStats.java",
 ]
 
 REPLACEMENTS = [
@@ -59,7 +60,11 @@ REPLACEMENTS = [
     ("net.minecraft.client.gui.Click", "net.minecraft.client.input.MouseButtonEvent"),
     ("net.minecraft.client.gui.DrawContext", "net.minecraft.client.gui.GuiGraphicsExtractor"),
     # Методы и поля.
+    ("Text message", "Component message"),
     ("Click click", "MouseButtonEvent click"),
+    (".getNetworkHandler()", ".getConnection()"),
+    (".getCommandDispatcher()", ".getCommands()"),
+    (".sendChatCommand(", ".sendCommand("),
     ("drawTexture(", "blit("),
     ("this.textRenderer", "this.font"),
     ("this.client.setScreen", "Minecraft.getInstance().setScreen"),
