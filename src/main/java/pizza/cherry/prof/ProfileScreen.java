@@ -9,6 +9,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
@@ -46,6 +47,17 @@ public class ProfileScreen extends Screen {
 	private static final int STAT_COLUMN_2_X = CONTENT_LEFT + 119;
 	private static final int STAT_COLUMN_3_X = CONTENT_LEFT + 238;
 
+	// Дуга K/D — второй вид шкалы из настроек.
+	private static final int ARC_CENTER_Y = 78;
+	private static final int ARC_RADIUS = 40;
+	private static final int ARC_THICKNESS = 7;
+	private static final int ARC_TRACK = 0xFF243441;
+
+	// Кнопка настроек — полупрозрачная, в правом верхнем углу карточки.
+	private static final int GEAR_SIZE = 16;
+	private static final int GEAR_OFFSET_X = PANEL_WIDTH - 24;
+	private static final int GEAR_OFFSET_Y = 6;
+
 	private static final int BG_LEFT = 0xFF0B1015;
 	private static final int BG_RIGHT = 0xFF0E151A;
 	private static final int BORDER = 0xFF22303A;
@@ -54,7 +66,6 @@ public class ProfileScreen extends Screen {
 	private static final int BOX_BORDER = 0xFF273743;
 	private static final int TEXT_COLOR = 0xFFFFFFFF;
 	private static final int LABEL_COLOR = 0xFF8C99A5;
-	private static final int KILL_COLOR = 0xFFE3B341;
 	private static final int GOOD_COLOR = 0xFF3FCB7E;
 	private static final int WARN_COLOR = 0xFFFF6B6B;
 	private static final int HINT_COLOR = 0xFF55606B;
@@ -234,6 +245,8 @@ public class ProfileScreen extends Screen {
 			case READY -> renderProfile(context, x, y, now);
 		}
 
+		renderSettingsButton(context, x, y, mouseX, mouseY);
+
 		String hint = "Esc — закрыть";
 		text(context, hint, x + CONTENT_RIGHT - scaledWidth(hint, 1.0F), y + 184, 1.0F, HINT_COLOR);
 	}
@@ -253,7 +266,7 @@ public class ProfileScreen extends Screen {
 		// Верхняя строка правой колонки.
 		text(context, "ПРОФИЛЬ ИГРОКА", x + CONTENT_LEFT, y + 12, 1.0F, LABEL_COLOR);
 		String brand = "CHERRY.PIZZA";
-		text(context, brand, x + CONTENT_RIGHT - scaledWidth(brand, 1.0F), y + 12, 1.0F, KILL_COLOR);
+		text(context, brand, x + CONTENT_RIGHT - 22 - scaledWidth(brand, 1.0F), y + 12, 1.0F, accent());
 		context.fill(x + CONTENT_LEFT, y + 26, x + CONTENT_RIGHT, y + 27, a(DIVIDER));
 	}
 
@@ -312,8 +325,8 @@ public class ProfileScreen extends Screen {
 			int chipWidth = this.font.width(badge) + 10;
 			int chipX = centerX - chipWidth / 2;
 			context.fill(chipX, y + PRIME_Y, chipX + chipWidth, y + PRIME_Y + 13, withAlpha(0xFF2B2210, alpha));
-			context.fill(chipX, y + PRIME_Y + 12, chipX + chipWidth, y + PRIME_Y + 13, withAlpha(KILL_COLOR, alpha));
-			centeredText(context, badge, centerX, y + PRIME_Y + 3, 1.0F, KILL_COLOR, alpha);
+			context.fill(chipX, y + PRIME_Y + 12, chipX + chipWidth, y + PRIME_Y + 13, withAlpha(accent(), alpha));
+			centeredText(context, badge, centerX, y + PRIME_Y + 3, 1.0F, accent(), alpha);
 		}
 
 		String top = fit(this.data.topName(), LEFT_WIDTH - 14, 2.0F);
@@ -351,10 +364,19 @@ public class ProfileScreen extends Screen {
 			text(context, country, cursor + 3, rowY, 1.0F, 0xFFB9C6D2, alpha);
 			cursor += chipWidth + gap;
 		}
-		text(context, clan, cursor, rowY, 1.0F, this.extra.hasClan() ? KILL_COLOR : HINT_COLOR, alpha);
+		text(context, clan, cursor, rowY, 1.0F, this.extra.hasClan() ? accent() : HINT_COLOR, alpha);
 	}
 
 	private void renderRating(GuiGraphicsExtractor context, int x, int y, long now) {
+		if (ProfileConfig.get().kdStyle() == ProfileConfig.KdStyle.ARC) {
+			renderRatingArc(context, x, y, now);
+		} else {
+			renderRatingBar(context, x, y, now);
+		}
+	}
+
+	/** Полоса K/D: зелёная доля убийств, красная — смертей, числа по краям. */
+	private void renderRatingBar(GuiGraphicsExtractor context, int x, int y, long now) {
 		float alpha = contentAlpha(now, 2);
 		float count = countProgress(now);
 
@@ -398,6 +420,167 @@ public class ProfileScreen extends Screen {
 		context.fill(left, y + 104, right, y + 105, withAlpha(DIVIDER, alpha));
 	}
 
+	/** Дуга K/D: полукруг, слева зелёные убийства, справа красные смерти. */
+	private void renderRatingArc(GuiGraphicsExtractor context, int x, int y, long now) {
+		float alpha = contentAlpha(now, 2);
+		float count = countProgress(now);
+
+		int left = x + CONTENT_LEFT;
+		int right = x + CONTENT_RIGHT;
+		int centerX = x + CONTENT_MIDDLE;
+		int centerY = y + ARC_CENTER_Y;
+
+		arcRange(context, centerX, centerY, ARC_RADIUS, ARC_THICKNESS, 180.0F, 360.0F, ARC_TRACK, alpha);
+
+		long total = this.data.kills() + this.data.deaths();
+		float boundary = total <= 0 ? 270.0F
+				: 180.0F + 180.0F * (this.data.kills() / (float) total);
+		// Заполнение идёт с двух концов навстречу друг другу.
+		arcRange(context, centerX, centerY, ARC_RADIUS, ARC_THICKNESS,
+				180.0F, 180.0F + (boundary - 180.0F) * count, GOOD_COLOR, alpha);
+		arcRange(context, centerX, centerY, ARC_RADIUS, ARC_THICKNESS,
+				360.0F - (360.0F - boundary) * count, 360.0F, WARN_COLOR, alpha);
+
+		String kd = String.format(Locale.ROOT, "%.2f", this.data.kd() * count);
+		centeredText(context, kd, centerX, y + 54, 2.5F, TEXT_COLOR, alpha);
+		centeredText(context, "K/D", centerX, y + 78, 1.0F, LABEL_COLOR, alpha);
+
+		String kills = formatCount(Math.round(this.data.kills() * count));
+		text(context, kills, left, y + 44, 1.5F, GOOD_COLOR, alpha);
+		text(context, "УБИЙСТВА", left, y + 62, 1.0F, GOOD_COLOR, alpha);
+
+		String deaths = formatCount(Math.round(this.data.deaths() * count));
+		text(context, deaths, right - scaledWidth(deaths, 1.5F), y + 44, 1.5F, WARN_COLOR, alpha);
+		text(context, "СМЕРТИ", right - scaledWidth("СМЕРТИ", 1.0F), y + 62, 1.0F, WARN_COLOR, alpha);
+
+		context.fill(left, y + 104, right, y + 105, withAlpha(DIVIDER, alpha));
+	}
+
+	/**
+	 * Дуга в верхней половине круга между двумя углами (180° — слева, 270° — сверху,
+	 * 360° — справа). Рисуется сплошными полосами по строкам, без «лесенки» на краях.
+	 */
+	private void arcRange(GuiGraphicsExtractor context, int centerX, int centerY, int radius, int thickness,
+			float fromDeg, float toDeg, int color, float alpha) {
+		if (toDeg - fromDeg < 0.1F) {
+			return;
+		}
+		fromDeg = Math.max(180.0F, fromDeg);
+		toDeg = Math.min(360.0F, toDeg);
+		if (toDeg - fromDeg < 0.1F) {
+			return;
+		}
+
+		// На 270° тангенс меняет знак — режем дугу, чтобы клип считался корректно.
+		if (fromDeg < 270.0F && toDeg > 270.0F) {
+			arcRange(context, centerX, centerY, radius, thickness, fromDeg, 270.0F, color, alpha);
+			arcRange(context, centerX, centerY, radius, thickness, 270.0F, toDeg, color, alpha);
+			return;
+		}
+
+		int innerRadius = Math.max(0, radius - thickness);
+		int fillColor = withAlpha(color, alpha);
+		boolean hasLower = fromDeg > 180.25F;
+		boolean hasUpper = toDeg < 359.75F;
+		double lowerTan = hasLower ? Math.tan(Math.toRadians(fromDeg)) : 0.0;
+		double upperTan = hasUpper ? Math.tan(Math.toRadians(toDeg)) : 0.0;
+
+		for (int offsetY = -radius; offsetY <= 0; offsetY++) {
+			double rowOffset = offsetY;
+			double outerSquared = (double) radius * radius - rowOffset * rowOffset;
+			int outerHalf = (int) Math.floor(Math.sqrt(Math.max(0.0, outerSquared))) + 1;
+
+			int clipLeft = Integer.MIN_VALUE;
+			int clipRight = Integer.MAX_VALUE;
+			if (hasLower) {
+				clipLeft = Math.abs(fromDeg - 270.0F) < 0.25F
+						? centerX
+						: centerX + (int) Math.floor(rowOffset / lowerTan);
+			}
+			if (hasUpper) {
+				clipRight = Math.abs(toDeg - 270.0F) < 0.25F
+						? centerX
+						: centerX + (int) Math.floor(rowOffset / upperTan);
+			}
+
+			int rowY = centerY + offsetY;
+
+			if (innerRadius > 0 && Math.abs(rowOffset) < innerRadius) {
+				double innerSquared = (double) innerRadius * innerRadius - rowOffset * rowOffset;
+				int innerHalf = (int) Math.floor(Math.sqrt(Math.max(0.0, innerSquared)));
+				fillSpan(context, centerX - outerHalf, centerX - innerHalf, clipLeft, clipRight, rowY, fillColor);
+				fillSpan(context, centerX + innerHalf, centerX + outerHalf, clipLeft, clipRight, rowY, fillColor);
+			} else {
+				fillSpan(context, centerX - outerHalf, centerX + outerHalf, clipLeft, clipRight, rowY, fillColor);
+			}
+		}
+	}
+
+	private void fillSpan(GuiGraphicsExtractor context, int from, int to, int clipLeft, int clipRight,
+			int rowY, int color) {
+		int left = Math.max(from, clipLeft);
+		int right = Math.min(to, clipRight);
+		if (left < right) {
+			context.fill(left, rowY, right, rowY + 1, color);
+		}
+	}
+
+	/** Полупрозрачная кнопка с шестерёнкой — открывает настройки. */
+	private void renderSettingsButton(GuiGraphicsExtractor context, int x, int y, int mouseX, int mouseY) {
+		int bx = x + GEAR_OFFSET_X;
+		int by = y + GEAR_OFFSET_Y;
+		boolean hovered = mouseX >= bx && mouseX < bx + GEAR_SIZE
+				&& mouseY >= by && mouseY < by + GEAR_SIZE;
+
+		int background = hovered ? 0xCC1B2733 : 0x99101820;
+		context.fill(bx, by, bx + GEAR_SIZE, by + GEAR_SIZE, a(background));
+		border(context, bx, by, GEAR_SIZE, GEAR_SIZE, a(hovered ? accent() : 0xFF2B3B47));
+
+		int iconColor = hovered ? accent() : 0xFFB9C6D2;
+		renderGear(context, bx + GEAR_SIZE / 2, by + GEAR_SIZE / 2, a(iconColor), a(background));
+	}
+
+	/** Шестерёнка из пикселей: четыре зубца, тело и отверстие в центре. */
+	private void renderGear(GuiGraphicsExtractor context, int centerX, int centerY, int color, int holeColor) {
+		context.fill(centerX - 1, centerY - 7, centerX + 1, centerY - 5, color);
+		context.fill(centerX - 1, centerY + 5, centerX + 1, centerY + 7, color);
+		context.fill(centerX - 7, centerY - 1, centerX - 5, centerY + 1, color);
+		context.fill(centerX + 5, centerY - 1, centerX + 7, centerY + 1, color);
+
+		for (int dy = -5; dy < 5; dy++) {
+			int half = (int) Math.floor(Math.sqrt(Math.max(0.0, 25.0 - dy * dy)));
+			context.fill(centerX - half, centerY + dy, centerX + half, centerY + dy + 1, color);
+		}
+
+		for (int dy = -2; dy < 2; dy++) {
+			int half = (int) Math.floor(Math.sqrt(Math.max(0.0, 4.0 - dy * dy)));
+			context.fill(centerX - half, centerY + dy, centerX + half, centerY + dy + 1, holeColor);
+		}
+	}
+
+	/** Цвет интерфейса из настроек. */
+	private int accent() {
+		return ProfileConfig.get().accent();
+	}
+
+	@Override
+	public boolean mouseClicked(MouseButtonEvent click, boolean doubled) {
+		double mouseX = click.x();
+		double mouseY = click.y();
+		if (click.button() == 0) {
+			int x = (this.width - PANEL_WIDTH) / 2;
+			int y = (this.height - PANEL_HEIGHT) / 2;
+			int bx = x + GEAR_OFFSET_X;
+			int by = y + GEAR_OFFSET_Y;
+			if (mouseX >= bx && mouseX < bx + GEAR_SIZE && mouseY >= by && mouseY < by + GEAR_SIZE) {
+				CherryProfileClient.LOGGER.info("Профиль {}: открываю настройки", this.requestedName);
+				Minecraft.getInstance().setScreen(new ProfileSettingsScreen(this));
+				return true;
+			}
+		}
+		return super.mouseClicked(click, doubled);
+	}
+
 	private void renderStats(GuiGraphicsExtractor context, int x, int y, long now) {
 		float alpha = contentAlpha(now, 3);
 		float count = countProgress(now);
@@ -408,16 +591,24 @@ public class ProfileScreen extends Screen {
 				String.format(Locale.ROOT, "%.1f %%", this.data.accuracyPercent() * count),
 				GOOD_COLOR, alpha);
 		statBox(context, x + STAT_COLUMN_2_X, y + STAT_ROW_1_Y, "MMR",
-				formatCount(this.data.mmr()), KILL_COLOR, alpha);
+				formatCount(this.data.mmr()), accent(), alpha);
 		statBox(context, x + STAT_COLUMN_3_X, y + STAT_ROW_1_Y, "ВРЕМЯ В ИГРЕ",
 				playtimeText(shownMinutes), TEXT_COLOR, alpha);
 
 		statBox(context, x + CONTENT_LEFT, y + STAT_ROW_2_Y, "НАНЕСЁННЫЙ УРОН",
-				formatCount(Math.round(this.data.damage() * count)), KILL_COLOR, alpha);
+				formatCount(Math.round(this.data.damage() * count)), accent(), alpha);
 		statBox(context, x + STAT_COLUMN_2_X, y + STAT_ROW_2_Y, "БОМБ ПОСТАВЛЕНО",
-				formatCount(Math.round(this.data.bombPlants() * count)), KILL_COLOR, alpha);
+				formatCount(Math.round(this.data.bombPlants() * count)), accent(), alpha);
 		statBox(context, x + STAT_COLUMN_3_X, y + STAT_ROW_2_Y, "БОМБ РАЗДЕФАНО",
-				formatCount(Math.round(this.data.bombDefuses() * count)), KILL_COLOR, alpha);
+				formatCount(Math.round(this.data.bombDefuses() * count)), accent(), alpha);
+	}
+
+	/** Простая рамка в один пиксель. */
+	private void border(GuiGraphicsExtractor context, int x, int y, int width, int height, int color) {
+		context.fill(x, y, x + width, y + 1, color);
+		context.fill(x, y + height - 1, x + width, y + height, color);
+		context.fill(x, y, x + 1, y + height, color);
+		context.fill(x + width - 1, y, x + width, y + height, color);
 	}
 
 	/** Рамка с закруглёнными углами, как у карточек статистики. */
