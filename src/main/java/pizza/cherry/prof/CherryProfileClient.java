@@ -56,8 +56,6 @@ public final class CherryProfileClient implements ClientModInitializer {
 								.executes(context -> {
 									String first = StringArgumentType.getString(context, "first");
 									String second = StringArgumentType.getString(context, "second");
-									context.getSource().sendFeedback(Component.literal(
-											Lang.get("cherryprof.command.compareLoading", first, second)));
 									LOGGER.info("Команда /compare {} {}: получена", first, second);
 									Minecraft client = Minecraft.getInstance();
 									client.execute(() -> client.setScreen(new CompareScreen(first, second)));
@@ -72,7 +70,6 @@ public final class CherryProfileClient implements ClientModInitializer {
 		}
 
 		Minecraft client = Minecraft.getInstance();
-		source.sendFeedback(Component.literal(Lang.get("cherryprof.command.loading", nickname)));
 		LOGGER.info("Команда /{} {}: получена", name, nickname);
 
 		// The command runs while the chat screen is still open, and the chat

@@ -61,7 +61,5 @@
   "cherryprof.compare.deaths": "СМЕРТИ",
   "cherryprof.compare.playtime": "ВРЕМЯ В ИГРЕ",
   "cherryprof.compare.damage": "УРОН",
-  "cherryprof.command.loading": "Загружаю профиль %s с cherry.pizza…",
-  "cherryprof.command.compareLoading": "Загружаю профили %s и %s с cherry.pizza…",
   "cherryprof.command.noPlayer": "Ник не указан, а игрок не в мире"
 }
