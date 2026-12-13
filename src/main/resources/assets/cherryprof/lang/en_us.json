@@ -61,7 +61,5 @@
   "cherryprof.compare.deaths": "DEATHS",
   "cherryprof.compare.playtime": "PLAYTIME",
   "cherryprof.compare.damage": "DAMAGE",
-  "cherryprof.command.loading": "Loading profile %s from cherry.pizza…",
-  "cherryprof.command.compareLoading": "Loading profiles %s and %s from cherry.pizza…",
   "cherryprof.command.noPlayer": "No nickname given and no player in the world"
 }
