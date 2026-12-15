@@ -5,6 +5,8 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -19,6 +21,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.dialog.DialogScreen;
@@ -46,6 +49,8 @@ import net.minecraft.util.Identifier;
 public final class ProfileStats {
 	/** Как долго не повторять запрос для того же ника. */
 	private static final long CACHE_MS = 60_000L;
+	/** Сколько хранить ответ /stats на диске между запусками игры. */
+	private static final long DISK_TTL_MS = 15L * 60L * 1000L;
 	/** Общий таймаут ожидания ответа сервера. */
 	private static final long RESPONSE_TIMEOUT_MS = 3_500L;
 	/** Если сервер замолчал после хотя бы одной строки — считаем ответ законченным. */
@@ -81,6 +86,7 @@ public final class ProfileStats {
 			"(?iuU)\\b(?:стат\\p{L}*|stats?|рейтинг\\p{L}*|rating|ранг\\p{L}*|rank|mmr|ммр|po|очк\\p{L}*|место)\\b");
 
 	private static final Map<String, Saved> SAVED = new ConcurrentHashMap<>();
+	private static boolean diskLoaded;
 
 	/** Последний ник, для которого сервер не знает команду /stats (чтобы не спамить в лог). */
 	private static String noCommandNickname;
@@ -172,6 +178,7 @@ public final class ProfileStats {
 
 	/** Запрашивает рейтинг. {@code force} игнорирует недавний кэш (кнопка «Повторить»). */
 	public static void request(String nickname, boolean force) {
+		loadDisk();
 		String nick = normalize(nickname);
 		if (nick == null) {
 			return;
@@ -890,6 +897,15 @@ public final class ProfileStats {
 		return saved == null ? null : saved.matches;
 	}
 
+	/** Очки PO из ответа сервера или null, если их нет. */
+	public static Long points(String nickname) {
+		if (!ProfileConfig.get().serverRating()) {
+			return null;
+		}
+		Saved saved = get(nickname);
+		return saved == null ? null : saved.rating;
+	}
+
 	/** Звание игрока из ответа сервера или null, если его нет. */
 	public static String rank(String nickname) {
 		if (!ProfileConfig.get().serverRating()) {
@@ -915,8 +931,94 @@ public final class ProfileStats {
 	}
 
 	public static Saved get(String nickname) {
+		loadDisk();
 		String nick = normalize(nickname);
 		return nick == null ? null : SAVED.get(nick.toLowerCase(Locale.ROOT));
+	}
+
+	/** Файл с последними ответами /stats: переживают перезапуск игры. */
+	private static Path diskPath() {
+		return FabricLoader.getInstance().getConfigDir().resolve("cherryprof-stats.json");
+	}
+
+	private static void loadDisk() {
+		if (diskLoaded) {
+			return;
+		}
+		diskLoaded = true;
+		Path path = diskPath();
+		if (!Files.exists(path)) {
+			return;
+		}
+		try {
+			JsonElement rootElement = JsonParser.parseString(Files.readString(path));
+			if (rootElement == null || !rootElement.isJsonObject()) {
+				return;
+			}
+			JsonObject root = rootElement.getAsJsonObject();
+			long now = System.currentTimeMillis();
+			int loaded = 0;
+			for (String key : root.keySet()) {
+				JsonElement nodeElement = root.get(key);
+				if (nodeElement == null || !nodeElement.isJsonObject()) {
+					continue;
+				}
+				JsonObject node = nodeElement.getAsJsonObject();
+				long at = node.has("updatedAt") && !node.get("updatedAt").isJsonNull()
+						? node.get("updatedAt").getAsLong() : 0L;
+				if (at <= 0L || now - at > DISK_TTL_MS) {
+					continue;
+				}
+				Saved saved = new Saved();
+				if (node.has("rating") && !node.get("rating").isJsonNull()) {
+					saved.rating = node.get("rating").getAsLong();
+				}
+				if (node.has("rank") && !node.get("rank").isJsonNull()) {
+					saved.rank = node.get("rank").getAsString();
+				}
+				if (node.has("matches") && !node.get("matches").isJsonNull()) {
+					saved.matches = node.get("matches").getAsLong();
+				}
+				saved.updatedAt = at;
+				SAVED.putIfAbsent(key, saved);
+				loaded++;
+			}
+			if (loaded > 0) {
+				CherryProfileClient.LOGGER.info("Статистика с сервера взята с диска: профилей {}", loaded);
+			}
+		} catch (Exception exception) {
+			CherryProfileClient.LOGGER.warn("Файл статистики с сервера не прочитан", exception);
+		}
+	}
+
+	private static void saveDisk() {
+		JsonObject root = new JsonObject();
+		long now = System.currentTimeMillis();
+		for (Map.Entry<String, Saved> entry : SAVED.entrySet()) {
+			Saved saved = entry.getValue();
+			if (saved.updatedAt <= 0L || now - saved.updatedAt > DISK_TTL_MS) {
+				continue;
+			}
+			JsonObject node = new JsonObject();
+			if (saved.rating != null) {
+				node.addProperty("rating", saved.rating);
+			}
+			if (saved.rank != null) {
+				node.addProperty("rank", saved.rank);
+			}
+			if (saved.matches != null) {
+				node.addProperty("matches", saved.matches);
+			}
+			node.addProperty("updatedAt", saved.updatedAt);
+			root.add(entry.getKey(), node);
+		}
+		try {
+			Path path = diskPath();
+			Files.createDirectories(path.getParent());
+			Files.writeString(path, root.toString());
+		} catch (Exception exception) {
+			CherryProfileClient.LOGGER.warn("Файл статистики с сервера не сохранён", exception);
+		}
 	}
 
 	public static boolean isPending(String nickname) {
@@ -970,6 +1072,7 @@ public final class ProfileStats {
 		} else {
 			saved.error = null;
 			saved.updatedAt = System.currentTimeMillis();
+			saveDisk();
 			CherryProfileClient.LOGGER.info("Профиль {}: /stats — рейтинг {}, ранг '{}'",
 					key, saved.rating, saved.rank);
 		}

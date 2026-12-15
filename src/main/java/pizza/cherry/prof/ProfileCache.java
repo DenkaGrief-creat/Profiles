@@ -34,6 +34,12 @@ public final class ProfileCache {
 		PROFILES.put(key(nickname), new Entry<>(data, System.currentTimeMillis()));
 	}
 
+	/** Когда профиль был загружен, в миллисекундах; 0 — профиля в памяти нет. */
+	public static long profileTime(String nickname) {
+		Entry<ProfileData> entry = PROFILES.get(key(nickname));
+		return entry == null ? 0L : entry.at();
+	}
+
 	/** Клан и страна из памяти: пустой Optional значит «на cm2news профиля нет». */
 	public static Optional<PlayerExtra> extra(String nickname) {
 		Entry<Optional<PlayerExtra>> entry = EXTRAS.get(key(nickname));

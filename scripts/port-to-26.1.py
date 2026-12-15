@@ -32,7 +32,10 @@ MIXINS = [
 
 # Эти файлы одинаковые в обеих версиях: только Java, без классов Minecraft,
 # кроме FabricLoader, который называется одинаково.
-SHARED = ["ProfileData.java", "ProfileApi.java", "ProfileCache.java", "ProfileConfig.java"]
+SHARED = [
+    "ProfileData.java", "ProfileApi.java", "ProfileCache.java", "ProfileConfig.java",
+    "RankLadder.java", "TopApi.java",
+]
 
 # Эти файлы рисуют или регистрируют команды, поэтому имена классов различаются.
 RENAMED = [
@@ -44,6 +47,8 @@ RENAMED = [
     "ProfileSettingsScreen.java",
     "CompareScreen.java",
     "ProfileStats.java",
+    "TopScreen.java",
+    "UpdateCheck.java",
 ]
 
 REPLACEMENTS = [
@@ -91,6 +96,12 @@ REPLACEMENTS = [
     ("Text text", "Component text"),
     ("net.minecraft.item.ItemStack", "net.minecraft.world.item.ItemStack"),
     ("Click click", "MouseButtonEvent click"),
+    ("net.minecraft.client.input.KeyInput", "net.minecraft.client.input.KeyEvent"),
+    ("KeyInput", "KeyEvent"),
+    (".inGameHud", ".gui"),
+    (".getChatHud()", ".getChat()"),
+    (".addMessage(", ".addClientSystemMessage("),
+    (".getPlayerList()", ".getOnlinePlayers()"),
     (".keyboard.setClipboard(", ".keyboardHandler.setClipboard("),
     (".getNetworkHandler()", ".getConnection()"),
     (".getCommandDispatcher()", ".getCommands()"),

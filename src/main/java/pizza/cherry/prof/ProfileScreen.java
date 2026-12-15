@@ -11,6 +11,7 @@ import net.minecraft.client.gl.RenderPipelines;
 import net.minecraft.client.gui.Click;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.input.KeyInput;
 import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.client.texture.NativeImageBackedTexture;
@@ -18,6 +19,7 @@ import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.MathHelper;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * Окно профиля в виде карточки игрока: фото и плашка статуса слева, шкала
@@ -73,6 +75,11 @@ public class ProfileScreen extends Screen {
 	private static final int COMPARE_X = (LEFT_WIDTH - COMPARE_WIDTH) / 2;
 	private static final int COMPARE_Y = 192;
 	private static final long COPIED_HINT_MS = 1800L;
+
+	// Кнопка «Копировать строку профиля» рядом с шестерёнкой.
+	private static final int COPY_SIZE = 16;
+	private static final int COPY_OFFSET_X = PANEL_WIDTH - 44;
+	private static final int COPY_OFFSET_Y = 6;
 
 	// Кнопка повтора в окне ошибки.
 	private static final int RETRY_WIDTH = 92;
@@ -331,6 +338,7 @@ public class ProfileScreen extends Screen {
 		}
 
 		renderSettingsButton(context, 0, 0, Math.round(mouseLocalX), Math.round(mouseLocalY));
+		renderCopyButton(context, 0, 0, Math.round(mouseLocalX), Math.round(mouseLocalY));
 		text(context, Lang.get("cherryprof.common.close"), CONTENT_RIGHT - scaledWidth(Lang.get("cherryprof.common.close"), 1.0F),
 				214, 1.0F, HINT_COLOR);
 
@@ -385,6 +393,7 @@ public class ProfileScreen extends Screen {
 			renderExtraLeft(context, x, y, contentAlpha(now, 4));
 		}
 		renderCompareButton(context, x, y, Math.round(mouseX), Math.round(mouseY), contentAlpha(now, 5));
+		renderUpdated(context, x, y, now);
 		if (now < this.copiedUntil) {
 			centeredText(context, Lang.get("cherryprof.profile.copied"), x + LEFT_WIDTH / 2, y + 214, 1.0F,
 					GOOD_COLOR, this.windowAlpha);
@@ -408,8 +417,11 @@ public class ProfileScreen extends Screen {
 					AVATAR_SIZE, AVATAR_SIZE, sourceSize, sourceSize,
 					this.avatarWidth, this.avatarHeight, withAlpha(0xFFFFFFFF, alpha));
 		} else {
-			centeredText(context, Lang.get("cherryprof.profile.photo"), boxX + AVATAR_SIZE / 2,
-					boxY + AVATAR_SIZE / 2 - 4, 1.0F, HINT_COLOR, alpha);
+			// Фото нет: рисуем первую букву ника на фоне плашки.
+			context.fill(boxX, boxY, boxX + AVATAR_SIZE, boxY + AVATAR_SIZE, bg(withAlpha(fieldBg(), alpha)));
+			String name = this.data == null ? "?" : this.data.bottomName();
+			String letter = name == null || name.isBlank() ? "?" : name.substring(0, 1).toUpperCase(Locale.ROOT);
+			centeredText(context, letter, boxX + AVATAR_SIZE / 2, boxY + AVATAR_SIZE / 2 - 14, 4.0F, accent(), alpha);
 		}
 	}
 
@@ -756,9 +768,7 @@ public class ProfileScreen extends Screen {
 			return;
 		}
 
-		String text = "cherryprof.tip.rating".equals(tip)
-				? ProfileStats.tooltip(this.requestedName)
-				: Lang.get(tip);
+		String text = "cherryprof.tip.rating".equals(tip) ? ratingTooltip() : Lang.get(tip);
 		int width = scaledWidth(text, 1.0F) + 8;
 		int tx = Math.round(mouseX) + 8;
 		int ty = Math.round(mouseY) - 12;
@@ -847,6 +857,16 @@ public class ProfileScreen extends Screen {
 		valueX += RANK_ICON_SIZE + 3;
 		valueWidth -= RANK_ICON_SIZE + 3;
 		text(context, fit(value, valueWidth, 1.5F), valueX, y + 12, 1.5F, accent(), alpha);
+
+		// Шкала до следующего звания — тонкая полоса внизу рамки рейтинга.
+		RankLadder.Progress progress = RankLadder.progress(ProfileStats.rank(this.requestedName),
+				ProfileStats.points(this.requestedName));
+		if (progress != null) {
+			int barY = y + STAT_BOX_HEIGHT - 3;
+			context.fill(x + 2, barY, x + STAT_BOX_WIDTH - 2, barY + 2, bg(withAlpha(trackColor(), alpha)));
+			int filled = Math.round((STAT_BOX_WIDTH - 4) * progress.fraction());
+			context.fill(x + 2, barY, x + 2 + filled, barY + 2, withAlpha(accent(), alpha));
+		}
 	}
 
 	/** До часа показываем минуты, после — часы с десятыми. */
@@ -944,8 +964,13 @@ public class ProfileScreen extends Screen {
 		if (click.button() == 0) {
 			if (inside(mouseX, mouseY, GEAR_OFFSET_X, GEAR_OFFSET_Y, GEAR_SIZE, GEAR_SIZE)) {
 				playClick();
-				CherryProfileClient.LOGGER.info("Профиль {}: открываю настройки", this.requestedName);
+				CherryProfileClient.LOGGER.info(						"Профиль {}: открываю настройки", this.requestedName);
 				this.client.setScreen(new ProfileSettingsScreen(this));
+				return true;
+			}
+
+			if (inside(mouseX, mouseY, COPY_OFFSET_X, COPY_OFFSET_Y, COPY_SIZE, COPY_SIZE)) {
+				copySummary();
 				return true;
 			}
 
@@ -1002,6 +1027,87 @@ public class ProfileScreen extends Screen {
 		CherryProfileClient.LOGGER.info("Профиль {}: ник скопирован в буфер обмена", this.requestedName);
 	}
 
+	/** Подсказка блока рейтинга: источник, звание и сколько осталось до следующего звания. */
+	private String ratingTooltip() {
+		String text = ProfileStats.tooltip(this.requestedName);
+		RankLadder.Progress progress = RankLadder.progress(ProfileStats.rank(this.requestedName),
+				ProfileStats.points(this.requestedName));
+		if (progress != null) {
+			text = text + " · " + Lang.get("cherryprof.tip.progress", formatCount(progress.leftPoints()));
+		}
+		return text;
+	}
+
+	/** Когда профиль был обновлён: «обновлено 2 мин назад». */
+	private void renderUpdated(DrawContext context, int x, int y, long now) {
+		long at = ProfileCache.profileTime(this.requestedName);
+		if (at <= 0L) {
+			return;
+		}
+		long minutes = (now - at) / 60_000L;
+		String line = minutes < 1L ? Lang.get("cherryprof.profile.updatedNow")
+				: Lang.get("cherryprof.profile.updated", minutes);
+		text(context, line, x + CONTENT_LEFT, y + 214, 1.0F, HINT_COLOR);
+	}
+
+	/** Кнопка «копировать строку профиля» рядом с шестерёнкой. */
+	private void renderCopyButton(DrawContext context, int x, int y, int mouseX, int mouseY) {
+		int bx = x + COPY_OFFSET_X;
+		int by = y + COPY_OFFSET_Y;
+		boolean hovered = mouseX >= COPY_OFFSET_X && mouseX < COPY_OFFSET_X + COPY_SIZE
+				&& mouseY >= COPY_OFFSET_Y && mouseY < COPY_OFFSET_Y + COPY_SIZE;
+		int background = withAlpha(fieldBg(), hovered ? 0.80F : 0.60F);
+		context.fill(bx, by, bx + COPY_SIZE, by + COPY_SIZE, bg(background));
+		border(context, bx, by, COPY_SIZE, COPY_SIZE,
+				withAlpha(hovered ? accent() : borderColor(), this.windowAlpha));
+
+		int icon = withAlpha(hovered ? accent() : 0xFFB9C6D2, this.windowAlpha);
+		// Два листа друг за другом — значок «копировать».
+		context.fill(bx + 4, by + 3, bx + 11, by + 4, icon);
+		context.fill(bx + 4, by + 3, bx + 5, by + 10, icon);
+		context.fill(bx + 4, by + 9, bx + 11, by + 10, icon);
+		context.fill(bx + 10, by + 3, bx + 11, by + 10, icon);
+		context.fill(bx + 6, by + 5, bx + 13, by + 6, icon);
+		context.fill(bx + 12, by + 5, bx + 13, by + 12, icon);
+		context.fill(bx + 6, by + 11, bx + 13, by + 12, icon);
+	}
+
+	/** Копирует готовую строку профиля в буфер обмена. */
+	private void copySummary() {
+		if (this.data == null) {
+			return;
+		}
+		StringBuilder line = new StringBuilder(this.data.bottomName());
+		line.append(" · K/D ").append(this.data.kdText());
+		String rank = ProfileStats.rank(this.requestedName);
+		if (rank != null && !rank.isBlank()) {
+			line.append(" · ").append(rank);
+		}
+		line.append(" · ").append(ProfileStats.displayRating(this.requestedName, this.data.mmr())).append(" PO");
+		Long matches = ProfileStats.matches(this.requestedName);
+		if (matches != null) {
+			line.append(" · ").append(Lang.get("cherryprof.profile.matches")).append(' ')
+					.append(formatCount(matches));
+		}
+		playClick();
+		MinecraftClient.getInstance().keyboard.setClipboard(line.toString());
+		this.copiedNick = this.data.bottomName();
+		this.copiedUntil = System.currentTimeMillis() + COPIED_HINT_MS;
+		CherryProfileClient.LOGGER.info("Профиль {}: строка профиля скопирована", this.requestedName);
+	}
+
+	/** R или F5 — загрузить профиль заново, в обход памяти. */
+	@Override
+	public boolean keyPressed(KeyInput input) {
+		if ((input.key() == GLFW.GLFW_KEY_R || input.key() == GLFW.GLFW_KEY_F5)
+				&& this.state != State.LOADING) {
+			CherryProfileClient.LOGGER.info("Профиль {}: обновление по клавише", this.requestedName);
+			retry();
+			return true;
+		}
+		return super.keyPressed(input);
+	}
+
 	/** Повторная загрузка в обход памяти. */
 	private void retry() {
 		this.data = null;
@@ -1016,6 +1122,9 @@ public class ProfileScreen extends Screen {
 	}
 
 	private void playClick() {
+		if (!ProfileConfig.get().sound()) {
+			return;
+		}
 		MinecraftClient.getInstance().getSoundManager()
 				.play(PositionedSoundInstance.ui(SoundEvents.UI_BUTTON_CLICK.value(), 1.0F));
 	}

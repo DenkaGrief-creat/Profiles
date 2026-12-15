@@ -92,14 +92,16 @@ public final class NicknameSuggestions implements SuggestionProvider<FabricClien
 	public CompletableFuture<Suggestions> getSuggestions(CommandContext<FabricClientCommandSource> context,
 			SuggestionsBuilder builder) {
 		String prefix = builder.getRemaining().trim();
+		// Игроки на сервере — сразу и без запроса к сайту.
+		List<String> online = onlineNames(prefix);
 		if (prefix.length() < MIN_PREFIX) {
-			return builder.buildFuture();
+			return suggestions(online, builder);
 		}
 
 		String key = prefix.toLowerCase(Locale.ROOT);
 		Cached cached = CACHE.get(key);
 		if (cached != null && System.currentTimeMillis() - cached.at() < CACHE_MS) {
-			return suggestions(cached.names(), builder);
+			return suggestions(merge(online, cached.names()), builder);
 		}
 
 		CompletableFuture<List<String>> pending = PENDING.computeIfAbsent(key,
@@ -114,8 +116,42 @@ public final class NicknameSuggestions implements SuggestionProvider<FabricClien
 							CACHE.put(key, new Cached(System.currentTimeMillis(), names));
 						}));
 
-		return pending.thenCompose(names -> suggestions(names, builder))
+		return pending.thenCompose(names -> suggestions(merge(online, names), builder))
 				.exceptionally(error -> builder.build());
+	}
+
+	/** Ники игроков из таб-листа, которые начинаются с введённого текста. */
+	private static List<String> onlineNames(String prefix) {
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (client == null || client.getNetworkHandler() == null) {
+			return List.of();
+		}
+		String lower = prefix.toLowerCase(Locale.ROOT);
+		List<String> names = new ArrayList<>();
+		for (var entry : client.getNetworkHandler().getPlayerList()) {
+			String name = entry.getProfile().name();
+			if (name != null && !name.isEmpty() && name.toLowerCase(Locale.ROOT).startsWith(lower)) {
+				names.add(name);
+			}
+		}
+		return names;
+	}
+
+	/** Сначала ники с сервера, потом ники с сайта, без повторов. */
+	private static List<String> merge(List<String> first, List<String> second) {
+		List<String> all = new ArrayList<>();
+		Set<String> seen = new HashSet<>();
+		for (String name : first) {
+			if (seen.add(name.toLowerCase(Locale.ROOT))) {
+				all.add(name);
+			}
+		}
+		for (String name : second) {
+			if (seen.add(name.toLowerCase(Locale.ROOT))) {
+				all.add(name);
+			}
+		}
+		return all;
 	}
 
 	private static CompletableFuture<Suggestions> suggestions(List<String> names, SuggestionsBuilder builder) {
