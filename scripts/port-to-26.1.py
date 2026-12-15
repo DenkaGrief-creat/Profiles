@@ -37,6 +37,7 @@ SHARED = ["ProfileData.java", "ProfileApi.java", "ProfileCache.java", "ProfileCo
 # Эти файлы рисуют или регистрируют команды, поэтому имена классов различаются.
 RENAMED = [
     "Lang.java",
+    "RankIcons.java",
     "CherryProfileClient.java",
     "ProfileScreen.java",
     "ProfileSettingsScreen.java",
@@ -191,6 +192,15 @@ def main() -> None:
     for path in SOURCE_LANG.glob("*.json"):
         shutil.copy2(path, TARGET_LANG / path.name)
         print("копия языка", path.name)
+
+    rank_source = SOURCE_RESOURCES / "assets/cherryprof/textures/gui/ranks"
+    rank_target = TARGET_RESOURCES / "assets/cherryprof/textures/gui/ranks"
+    if rank_source.exists():
+        rank_target.mkdir(parents=True, exist_ok=True)
+        icons = list(rank_source.glob("*.png"))
+        for path in icons:
+            shutil.copy2(path, rank_target / path.name)
+        print("копия значков рангов", len(icons))
 
     for name in RENAMED:
         text = (SOURCE_JAVA / name).read_text(encoding="utf-8")

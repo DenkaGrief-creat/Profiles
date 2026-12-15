@@ -880,6 +880,15 @@ public final class ProfileStats {
 		return formatNumber(siteMmr);
 	}
 
+	/** Звание игрока из ответа сервера или null, если его нет. */
+	public static String rank(String nickname) {
+		if (!ProfileConfig.get().serverRating()) {
+			return null;
+		}
+		Saved saved = get(nickname);
+		return saved != null && saved.hasRank() ? saved.rank : null;
+	}
+
 	/** Подсказка для блока рейтинга: показывает источник и, если есть, ранг. */
 	public static String tooltip(String nickname) {
 		if (!ProfileConfig.get().serverRating()) {
