@@ -286,11 +286,17 @@ public final class ProfileStats {
 		if (!STATS_WORDS.matcher(text).find()) {
 			return false;
 		}
-		if (lines.size() > 1) {
-			appendLines(lines);
-		}
 		guiResponse = true;
-		CherryProfileClient.LOGGER.info("Профиль {}: скрываю диалог сервера {}", pendingNickname, lines);
+		// Диалог «Статистика / Загружаем данные…» — только заглушка. Рейтинга в нём ещё нет,
+		// поэтому не считаем его ответом и не запускаем таймер тишины: ждём окно с данными.
+		Parsed parsed = parse(lines);
+		if (parsed.rating() != null || parsed.rank() != null) {
+			appendLines(lines);
+			CherryProfileClient.LOGGER.info("Профиль {}: скрываю диалог сервера с рейтингом {}", pendingNickname, lines);
+		} else {
+			CherryProfileClient.LOGGER.info("Профиль {}: скрываю диалог-заглушку сервера {}, ждём окно",
+					pendingNickname, lines);
+		}
 		return true;
 	}
 
@@ -307,6 +313,9 @@ public final class ProfileStats {
 		hiddenTitle = title;
 		hiddenRead = false;
 		hiddenLastData = 0L;
+		// Окно может открыться пустым и наполниться позже: ответ закончен только
+		// после тишины в самом окне или по общему дедлайну.
+		pendingLastLine = 0L;
 		guiResponse = true;
 
 		Screen current = client.currentScreen;
@@ -342,6 +351,7 @@ public final class ProfileStats {
 		}
 		if (!anyItem) {
 			// Окно открылось пустым: сервер пришлёт содержимое позже.
+			CherryProfileClient.LOGGER.info("Профиль {}: серверное окно пустое, ждём предметы", pendingNickname);
 			return;
 		}
 		appendLines(lines);
@@ -395,6 +405,10 @@ public final class ProfileStats {
 		boolean quiet = hiddenRead && now - hiddenLastData >= WINDOW_QUIET_MS;
 		if (ended || timeout || quiet) {
 			closeHiddenWindow();
+			if (!ended && pendingNickname != null && (timeout || quiet)) {
+				// Разбираем прочитанное сразу после закрытия окна, не дожидаясь общего таймаута.
+				finish(false);
+			}
 		}
 	}
 
