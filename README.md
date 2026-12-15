@@ -43,7 +43,7 @@
 
 1. Поставь Fabric Loader для 26.1.
 2. Положи `fabric-api` для 26.1 в папку `mods`.
-3. Положи `cherry-profile-1.5.0+26.1.jar` в папку `mods`.
+3. Положи `cherry-profile-1.5.1+26.1.jar` в папку `mods`.
 4. Запусти игру.
 
 Для 26.1 нужен свой набор модов (Fabric API и сам мод под 26.1). Не смешивай
@@ -127,7 +127,7 @@ cherry.pizza аккаунты, чей ник начинается с введё�
 ./gradlew build
 ```
 
-Готовый мод лежит в `build/libs/cherry-profile-1.5.0+26.1.jar`.
+Готовый мод лежит в `build/libs/cherry-profile-1.5.1+26.1.jar`.
 Нужен JDK 25.
 
 ## Лицензия
