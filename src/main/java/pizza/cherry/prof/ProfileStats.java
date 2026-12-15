@@ -59,9 +59,9 @@ public final class ProfileStats {
 	private static final Pattern FORMATTING = Pattern.compile("\u00a7.");
 	private static final Pattern RATING = Pattern.compile(
 			"(?iuU)\\b(?:mmr|ммр|rating|рейтинг|elo|points|очки)\\b[^0-9+\\-]{0,24}([+\\-]?\\d[\\d\\s,._]*)");
-	/** Строка вида «Серебро I — 796 PO»: звание, затем очки. */
+	/** Строка вида «Серебро I - 796 PO» или «ТОП-1 - 2085 PO»: звание, затем очки. */
 	private static final Pattern RANK_POINTS = Pattern.compile(
-			"(?iuU)([\\p{L}][\\p{L}\\p{N} .]{0,29}?)[ \\t]*(?:[-–—:][ \\t]*|\\r?\\n[ \\t]*)"
+			"(?iuU)([\\p{L}][\\p{L}\\p{N} .\\-]{0,29}?)[ \\t]*(?:[-–—:][ \\t]*|\\r?\\n[ \\t]*)"
 					+ "(\\d[\\d \\t,._]*)[ \\t]*(?:po\\b|p\\.o\\.|points?\\b|очк\\p{L}*)");
 	/** Очки без звания: «796 PO». */
 	private static final Pattern POINTS = Pattern.compile(
@@ -130,6 +130,7 @@ public final class ProfileStats {
 	public static final class Saved {
 		public Long rating;
 		public String rank;
+		public Long matches;
 		public long updatedAt;
 		public String error;
 		public List<String> raw = new ArrayList<>();
@@ -880,6 +881,15 @@ public final class ProfileStats {
 		return formatNumber(siteMmr);
 	}
 
+	/** Число матчей из ответа сервера или null, если его нет. */
+	public static Long matches(String nickname) {
+		if (!ProfileConfig.get().serverRating()) {
+			return null;
+		}
+		Saved saved = get(nickname);
+		return saved == null ? null : saved.matches;
+	}
+
 	/** Звание игрока из ответа сервера или null, если его нет. */
 	public static String rank(String nickname) {
 		if (!ProfileConfig.get().serverRating()) {
@@ -951,6 +961,9 @@ public final class ProfileStats {
 		if (parsed.rank != null) {
 			saved.rank = parsed.rank;
 		}
+		if (parsed.matches != null) {
+			saved.matches = parsed.matches;
+		}
 		if (parsed.rating == null && parsed.rank == null) {
 			saved.error = "unparsed";
 			CherryProfileClient.LOGGER.warn("Профиль {}: не удалось найти рейтинг в ответе /stats: {}", key, lines);
@@ -962,7 +975,7 @@ public final class ProfileStats {
 		}
 	}
 
-	private record Parsed(Long rating, String rank) {
+	private record Parsed(Long rating, String rank, Long matches) {
 	}
 
 	private static Parsed parse(List<String> lines) {
@@ -1004,7 +1017,42 @@ public final class ProfileStats {
 				}
 			}
 		}
-		return new Parsed(rating, rank);
+		return new Parsed(rating, rank, parseMatches(text));
+	}
+
+	/**
+	 * Число матчей из строки вида «Maтчи 3 0 1 3 521 ycтaнoвoк» или «Матчи 3013».
+	 * Сервер рисует цифры этого числа по одной через пробел, поэтому однозначные
+	 * цифры подряд склеиваются в одно число, а следующее за ними многозначное число —
+	 * уже другая статистика.
+	 */
+	private static Long parseMatches(String text) {
+		String normalized = normalizeRankHomoglyphs(text);
+		int index = normalized.toLowerCase(Locale.ROOT).indexOf("матчи");
+		if (index < 0) {
+			return null;
+		}
+		String[] tokens = normalized.substring(index + "матчи".length()).trim().split("\\s+");
+		if (tokens.length == 0) {
+			return null;
+		}
+		List<String> singles = new ArrayList<>();
+		int i = 0;
+		while (i < tokens.length && tokens[i].matches("[0-9]")) {
+			singles.add(tokens[i]);
+			i++;
+		}
+		if (singles.size() >= 2) {
+			return parseNumber(String.join("", singles));
+		}
+		if (singles.size() == 1) {
+			// «1 591» — обычная запись тысячи с пробелом.
+			if (i < tokens.length && tokens[i].matches("[0-9]{3}")) {
+				return parseNumber(tokens[i - 1] + tokens[i]);
+			}
+			return parseNumber(singles.get(0));
+		}
+		return tokens[0].matches("[0-9]+") ? parseNumber(tokens[0]) : null;
 	}
 
 	/** Слово после «Рейтинг:» — это звание, а не служебное слово вроде «нет». */

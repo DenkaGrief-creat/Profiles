@@ -712,8 +712,10 @@ public class ProfileScreen extends Screen {
 
 		statBox(context, x + CONTENT_LEFT, y + STAT_ROW_3_Y, "cherryprof.profile.shots",
 				formatCount(Math.round(this.data.shots() * count)), TEXT_COLOR, alpha, "cherryprof.tip.shots");
-		statBox(context, x + STAT_COLUMN_2_X, y + STAT_ROW_3_Y, "cherryprof.profile.received",
-				formatCount(Math.round(this.data.receivedDamage() * count)), TEXT_COLOR, alpha, "cherryprof.tip.received");
+		Long matches = ProfileStats.matches(this.requestedName);
+		String matchesText = matches == null ? "—" : formatCount(Math.round(matches * count));
+		statBox(context, x + STAT_COLUMN_2_X, y + STAT_ROW_3_Y, "cherryprof.profile.matches",
+				matchesText, TEXT_COLOR, alpha, "cherryprof.tip.matches");
 		statBox(context, x + STAT_COLUMN_3_X, y + STAT_ROW_3_Y, "cherryprof.profile.picks",
 				formatCount(Math.round(this.data.pickups() * count)), TEXT_COLOR, alpha, "cherryprof.tip.picks");
 	}
@@ -747,7 +749,7 @@ public class ProfileScreen extends Screen {
 		String[][] boxes = {
 				{"cherryprof.tip.accuracy", "cherryprof.tip.rating", "cherryprof.tip.playtime"},
 				{"cherryprof.tip.damage", "cherryprof.tip.bombsPlanted", "cherryprof.tip.bombsDefused"},
-				{"cherryprof.tip.shots", "cherryprof.tip.received", "cherryprof.tip.picks"}
+				{"cherryprof.tip.shots", "cherryprof.tip.matches", "cherryprof.tip.picks"}
 		};
 		int[] rows = {STAT_ROW_1_Y, STAT_ROW_2_Y, STAT_ROW_3_Y};
 		int[] columns = {CONTENT_LEFT, STAT_COLUMN_2_X, STAT_COLUMN_3_X};

@@ -152,7 +152,7 @@ public class ProfileSettingsScreen extends Screen {
 		handle(context, x + PADDING, sliderY, fraction);
 
 		String value = Math.round(config.opacity() * 100.0F) + " %";
-		text(context, value, x + PANEL_WIDTH - PADDING - scaledWidth(value, 1.0F), y + 72, 1.0F, TEXT_COLOR);
+		text(context, value, x + PANEL_WIDTH - PADDING - scaledWidth(value, 1.0F), y + 88, 1.0F, TEXT_COLOR);
 	}
 
 	private void renderSize(DrawContext context, int x, int y) {
@@ -168,7 +168,7 @@ public class ProfileSettingsScreen extends Screen {
 		handle(context, x + PADDING, sliderY, fraction);
 
 		String value = Math.round(config.uiScale() * 100.0F) + " %";
-		text(context, value, x + PANEL_WIDTH - PADDING - scaledWidth(value, 1.0F), y + 112, 1.0F, TEXT_COLOR);
+		text(context, value, x + PANEL_WIDTH - PADDING - scaledWidth(value, 1.0F), y + 128, 1.0F, TEXT_COLOR);
 	}
 
 	private void renderStyle(DrawContext context, int x, int y) {

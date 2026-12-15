@@ -38,6 +38,7 @@ SHARED = ["ProfileData.java", "ProfileApi.java", "ProfileCache.java", "ProfileCo
 RENAMED = [
     "Lang.java",
     "RankIcons.java",
+    "NicknameSuggestions.java",
     "CherryProfileClient.java",
     "ProfileScreen.java",
     "ProfileSettingsScreen.java",
