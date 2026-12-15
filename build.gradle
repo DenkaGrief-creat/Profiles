@@ -16,6 +16,12 @@ loom {
 			sourceSet sourceSets.main
 		}
 	}
+	// Refmap нужен, чтобы имена методов из @Inject находились в промежуточных (intermediary)
+	// именах production-клиента: в dev-окружении работают имена Yarn.
+	mixin {
+		useLegacyMixinAp = true
+		defaultRefmapName = "cherryprof.refmap.json"
+	}
 }
 
 dependencies {

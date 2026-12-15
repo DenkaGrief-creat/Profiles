@@ -17,8 +17,18 @@ TARGET = HERE.parent / "cherry-prof-26.1"
 
 SOURCE_JAVA = HERE / "src/main/java/pizza/cherry/prof"
 TARGET_JAVA = TARGET / "src/main/java/pizza/cherry/prof"
+SOURCE_MIXINS = SOURCE_JAVA / "mixin"
+TARGET_MIXINS = TARGET_JAVA / "mixin"
 SOURCE_LANG = HERE / "src/main/resources/assets/cherryprof/lang"
 TARGET_LANG = TARGET / "src/main/resources/assets/cherryprof/lang"
+SOURCE_RESOURCES = HERE / "src/main/resources"
+TARGET_RESOURCES = TARGET / "src/main/resources"
+
+# Миксины используют имена классов и методов, которые в версиях различаются.
+MIXINS = [
+    "ClientCommonNetworkHandlerMixin.java",
+    "ClientPlayNetworkHandlerMixin.java",
+]
 
 # Эти файлы одинаковые в обеих версиях: только Java, без классов Minecraft,
 # кроме FabricLoader, который называется одинаково.
@@ -36,8 +46,7 @@ RENAMED = [
 
 REPLACEMENTS = [
     # Пакеты и классы.
-    ("net.minecraft.text.Text", "net.minecraft.network.chat.Component"),
-    ("Text.translatable", "Component.translatable"),
+    ("net.minecraft.text.Text", "net.minecraft.network.chat.Component"),    ("Text.translatable", "Component.translatable"),
     ("Text.literal", "Component.literal"),
     ("net.minecraft.client.gui.DrawContext", "net.minecraft.client.gui.GuiGraphicsExtractor"),
     ("net.minecraft.util.math.MathHelper", "net.minecraft.util.Mth"),
@@ -61,11 +70,24 @@ REPLACEMENTS = [
     ("net.minecraft.client.gui.DrawContext", "net.minecraft.client.gui.GuiGraphicsExtractor"),
     ("net.minecraft.client.gui.screen.ingame.HandledScreen",
      "net.minecraft.client.gui.screens.inventory.AbstractContainerScreen"),
+    ("net.minecraft.client.gui.screen.dialog.DialogScreen",
+     "net.minecraft.client.gui.screens.dialog.DialogScreen"),
+    ("net.minecraft.dialog.body.PlainMessageDialogBody", "net.minecraft.server.dialog.body.PlainMessage"),
+    ("net.minecraft.dialog.body.ItemDialogBody", "net.minecraft.server.dialog.body.ItemBody"),
+    ("net.minecraft.dialog.body.DialogBody", "net.minecraft.server.dialog.body.DialogBody"),
+    ("net.minecraft.dialog.type.Dialog", "net.minecraft.server.dialog.Dialog"),
+    ("PlainMessageDialogBody", "PlainMessage"),
+    ("ItemDialogBody", "ItemBody"),
+    ("var stack = itemBody.item();", "var stack = itemBody.item().create();"),
     ("net.minecraft.component.DataComponentTypes", "net.minecraft.core.component.DataComponents"),
+    # Раньше общей замены HandledScreen, иначе выйдет closeAbstractContainerScreen.
+    (".closeHandledScreen()", ".closeContainer()"),
     ("HandledScreen", "AbstractContainerScreen"),
     ("DataComponentTypes", "DataComponents"),
     # Методы и поля.
     ("Text message", "Component message"),
+    ("Text text", "Component text"),
+    ("net.minecraft.item.ItemStack", "net.minecraft.world.item.ItemStack"),
     ("Click click", "MouseButtonEvent click"),
     (".getNetworkHandler()", ".getConnection()"),
     (".getCommandDispatcher()", ".getCommands()"),
@@ -76,6 +98,8 @@ REPLACEMENTS = [
     ("drawTexture(", "blit("),
     ("this.textRenderer", "this.font"),
     ("this.client.setScreen", "Minecraft.getInstance().setScreen"),
+    # Сначала длинное имя: иначе .currentScreen съест его начало.
+    ("currentScreenHandler", "containerMenu"),
     (".currentScreen", ".screen"),
     ("getMatrices()", "pose()"),
     ("drawTexture", "blit"),
@@ -87,7 +111,44 @@ REPLACEMENTS = [
     ("net.fabricmc.fabric.api.client.command.v2.ClientCommandManager",
      "net.fabricmc.fabric.api.client.command.v2.ClientCommands"),
     ("ClientCommandManager", "ClientCommands"),
+    # Скрытое серверное окно: обработчик и его закрытие.
+    (".syncId", ".containerId"),
 ]
+
+# Миксины: в 1.21.11 — Yarn, в 26.1 — официальные имена и пакеты.
+MIXIN_REPLACEMENTS = [
+    ("net.minecraft.client.network.ClientCommonNetworkHandler",
+     "net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl"),
+    ("net.minecraft.client.network.ClientPlayNetworkHandler",
+     "net.minecraft.client.multiplayer.ClientPacketListener"),
+    ("net.minecraft.network.packet.s2c.common.ShowDialogS2CPacket",
+     "net.minecraft.network.protocol.common.ClientboundShowDialogPacket"),
+    ("net.minecraft.network.packet.s2c.play.OpenScreenS2CPacket",
+     "net.minecraft.network.protocol.game.ClientboundOpenScreenPacket"),
+    ("net.minecraft.network.packet.s2c.play.InventoryS2CPacket",
+     "net.minecraft.network.protocol.game.ClientboundContainerSetContentPacket"),
+    ("net.minecraft.network.packet.s2c.play.ScreenHandlerSlotUpdateS2CPacket",
+     "net.minecraft.network.protocol.game.ClientboundContainerSetSlotPacket"),
+    ("ShowDialogS2CPacket", "ClientboundShowDialogPacket"),
+    ("OpenScreenS2CPacket", "ClientboundOpenScreenPacket"),
+    ("InventoryS2CPacket", "ClientboundContainerSetContentPacket"),
+    ("ScreenHandlerSlotUpdateS2CPacket", "ClientboundContainerSetSlotPacket"),
+    ("onShowDialog", "handleShowDialog"),
+    ("onOpenScreen", "handleOpenScreen"),
+    ("onInventory", "handleContainerContent"),
+    ("onScreenHandlerSlotUpdate", "handleContainerSetSlot"),
+    ("packet.getSyncId()", "packet.getContainerId()"),
+    ("packet.syncId()", "packet.containerId()"),
+    ("packet.contents()", "packet.items()"),
+    ("packet.getName()", "packet.getTitle()"),
+    ("packet.getStack()", "packet.getItem()"),
+]
+
+
+def convert_mixin(text: str) -> str:
+    for old, new in MIXIN_REPLACEMENTS:
+        text = text.replace(old, new)
+    return text
 
 
 def convert(text: str) -> str:
@@ -135,6 +196,19 @@ def main() -> None:
         text = (SOURCE_JAVA / name).read_text(encoding="utf-8")
         (TARGET_JAVA / name).write_text(convert(text), encoding="utf-8", newline="\r\n")
         print("перенос    ", name)
+
+    TARGET_MIXINS.mkdir(parents=True, exist_ok=True)
+    for name in MIXINS:
+        text = (SOURCE_MIXINS / name).read_text(encoding="utf-8")
+        (TARGET_MIXINS / name).write_text(convert_mixin(text), encoding="utf-8", newline="\r\n")
+        print("миксин     ", name)
+
+    mixins_json = (SOURCE_RESOURCES / "cherryprof.mixins.json").read_text(encoding="utf-8")
+    # 26.1 не обфусцирован: имена классов в миксинах совпадают с рантаймом, refmap не нужен.
+    mixins_json = re.sub(r'^\s*"refmap":.*\n', '', mixins_json, flags=re.MULTILINE)
+    (TARGET_RESOURCES / "cherryprof.mixins.json").write_text(
+        mixins_json.replace("JAVA_21", "JAVA_25"), encoding="utf-8", newline="\r\n")
+    print("перенос     cherryprof.mixins.json")
 
     print("Готово. Соберите обе версии: ./gradlew build в обеих папках.")
 
