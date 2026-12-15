@@ -75,7 +75,7 @@
   "cherryprof.top.place": "№",
   "cherryprof.top.player": "ИГРОК",
   "cherryprof.top.kills": "УБИЙСТВА",
-  "cherryprof.top.rating": "РЕЙТИНГ",
+  "cherryprof.top.rating": "PO",
   "cherryprof.top.empty": "Пока пусто",
   "cherryprof.update.available": "Доступна новая версия мода: %s (у вас %s)",
   "cherryprof.error.emptyNick": "Укажите никнейм: /profile <ник>",

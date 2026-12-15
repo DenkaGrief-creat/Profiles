@@ -1,7 +1,9 @@
 package pizza.cherry.prof;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -24,7 +26,8 @@ public class TopScreen extends Screen {
 	private static final int HEADER_HEIGHT = 28;
 	private static final int ROW_START_Y = 42;
 	private static final int ROW_STEP = 18;
-	private static final int LIMIT = 10;
+	private static final int TOTAL_LIMIT = 1000;
+	private static final int PAGE_SIZE = 10;
 
 	private static final int RETRY_WIDTH = 92;
 	private static final int RETRY_HEIGHT = 18;
@@ -45,6 +48,9 @@ public class TopScreen extends Screen {
 
 	private List<TopApi.Entry> entries;
 	private String errorMessage = "";
+	private int pageIndex = 0;
+
+	private static final Set<String> PO_REQUESTED = new HashSet<>();
 
 	public TopScreen() {
 		super(Component.literal(Lang.get("cherryprof.top.title")));
@@ -59,12 +65,13 @@ public class TopScreen extends Screen {
 	private void load() {
 		this.entries = null;
 		this.errorMessage = "";
-		TopApi.load(LIMIT,
+		TopApi.load(TOTAL_LIMIT,
 				value -> Minecraft.getInstance().execute(() -> {
 					if (Minecraft.getInstance().screen != this) {
 						return;
 					}
 					this.entries = value;
+					this.pageIndex = 0;
 					CherryProfileClient.LOGGER.info("Таблица лидеров загружена, строк {}", value.size());
 				}),
 				error -> Minecraft.getInstance().execute(() -> {
@@ -76,6 +83,32 @@ public class TopScreen extends Screen {
 				}));
 	}
 
+	private void requestVisiblePo() {
+		if (!ProfileConfig.get().serverRating() || this.entries == null || this.entries.isEmpty()) {
+			return;
+		}
+		if (ProfileStats.hasPending()) {
+			return;
+		}
+		int startIndex = this.pageIndex * PAGE_SIZE;
+		int endIndex = Math.min(startIndex + PAGE_SIZE, this.entries.size());
+		for (int index = startIndex; index < endIndex; index++) {
+			TopApi.Entry entry = this.entries.get(index);
+			String nick = entry.nickname();
+			String key = nick.toLowerCase(Locale.ROOT);
+			if (PO_REQUESTED.contains(key)) {
+				continue;
+			}
+			Long points = ProfileStats.points(nick);
+			String rank = ProfileStats.rank(nick);
+			if (points == null && rank == null) {
+				PO_REQUESTED.add(key);
+				ProfileStats.request(nick);
+				return;
+			}
+		}
+	}
+
 	private float uiScale() {
 		float fit = Math.min(1.0F, Math.min((this.height - 20) / (float) PANEL_HEIGHT,
 				(this.width - 20) / (float) PANEL_WIDTH));
@@ -84,6 +117,9 @@ public class TopScreen extends Screen {
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
+		if (this.entries != null) {
+			requestVisiblePo();
+		}
 		long now = System.currentTimeMillis();
 		float fade = easeOutCubic(Mth.clamp((now - this.openTimeMs) / (float) WINDOW_FADE_MS, 0.0F, 1.0F));
 		this.windowAlpha = fade;
@@ -132,6 +168,24 @@ public class TopScreen extends Screen {
 		}
 
 		String hint = Lang.get("cherryprof.common.close");
+		if (this.entries != null && !this.entries.isEmpty()) {
+			int navY = y + PANEL_HEIGHT - 20;
+			int arrowW = 18;
+			int closeX = x + PANEL_WIDTH - PADDING - scaledWidth(hint, 1.0F);
+			int rightX = closeX - arrowW - 8;
+			int leftX = x + PADDING;
+			int pageCount = Math.max(1, (this.entries.size() + PAGE_SIZE - 1) / PAGE_SIZE);
+			if (this.pageIndex >= pageCount) {
+				this.pageIndex = pageCount - 1;
+			}
+			if (this.pageIndex < 0) {
+				this.pageIndex = 0;
+			}
+			text(context, "<", leftX + 4, navY + 3, 1.0F, this.pageIndex > 0 ? accent() : HINT_COLOR);
+			String page = (this.pageIndex + 1) + "/" + pageCount;
+			text(context, page, x + PANEL_WIDTH / 2 - scaledWidth(page, 1.0F) / 2, navY + 3, 1.0F, LABEL_COLOR);
+			text(context, ">", rightX + 4, navY + 3, 1.0F, this.pageIndex < pageCount - 1 ? accent() : HINT_COLOR);
+		}
 		text(context, hint, x + PANEL_WIDTH - PADDING - scaledWidth(hint, 1.0F), y + PANEL_HEIGHT - 16, 1.0F,
 				HINT_COLOR);
 
@@ -151,15 +205,20 @@ public class TopScreen extends Screen {
 		text(context, Lang.get("cherryprof.top.rating"),
 				ratingRight - scaledWidth(Lang.get("cherryprof.top.rating"), 1.0F), y + 34, 1.0F, HINT_COLOR);
 
+		int startIndex = this.pageIndex * PAGE_SIZE;
 		int rowY = y + ROW_START_Y;
-		for (int i = 0; i < this.entries.size() && i < LIMIT; i++) {
-			TopApi.Entry entry = this.entries.get(i);
-			int placeColor = i < 3 ? accent() : LABEL_COLOR;
-			text(context, "#" + (i + 1), placeX, rowY, 1.0F, placeColor);
+		for (int slot = 0; slot < PAGE_SIZE; slot++) {
+			int index = startIndex + slot;
+			if (index >= this.entries.size()) {
+				break;
+			}
+			TopApi.Entry entry = this.entries.get(index);
+			int placeColor = index < 3 ? accent() : LABEL_COLOR;
+			text(context, "#" + (index + 1), placeX, rowY, 1.0F, placeColor);
 			text(context, fit(entry.nickname(), 130, 1.0F), nameX, rowY, 1.0F, TEXT_COLOR);
 			String kills = formatCount(entry.kills());
 			text(context, kills, killsRight - scaledWidth(kills, 1.0F), rowY, 1.0F, TEXT_COLOR);
-			String rating = ProfileStats.formatNumber(entry.mmr());
+			String rating = ProfileStats.displayRating(entry.nickname(), entry.mmr());
 			text(context, rating, ratingRight - scaledWidth(rating, 1.0F), rowY, 1.0F, accent());
 			rowY += ROW_STEP;
 		}
@@ -176,6 +235,25 @@ public class TopScreen extends Screen {
 			CherryProfileClient.LOGGER.info("Таблица лидеров: повторная загрузка");
 			load();
 			return true;
+		}
+		if (click.button() == 0 && this.entries != null && !this.entries.isEmpty()) {
+			int navY = PANEL_HEIGHT - 20;
+			int arrowW = 18;
+			String hint = Lang.get("cherryprof.common.close");
+			int closeX = PANEL_WIDTH - PADDING - scaledWidth(hint, 1.0F);
+			int rightX = closeX - arrowW - 8;
+			int leftX = PADDING;
+			int pageCount = Math.max(1, (this.entries.size() + PAGE_SIZE - 1) / PAGE_SIZE);
+			if (this.pageIndex > 0 && inside(mouseX, mouseY, leftX, navY, arrowW, 16)) {
+				playClick();
+				this.pageIndex--;
+				return true;
+			}
+			if (this.pageIndex < pageCount - 1 && inside(mouseX, mouseY, rightX, navY, arrowW, 16)) {
+				playClick();
+				this.pageIndex++;
+				return true;
+			}
 		}
 		return super.mouseClicked(click, doubled);
 	}

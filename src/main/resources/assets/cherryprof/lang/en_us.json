@@ -75,7 +75,7 @@
   "cherryprof.top.place": "#",
   "cherryprof.top.player": "PLAYER",
   "cherryprof.top.kills": "KILLS",
-  "cherryprof.top.rating": "RATING",
+  "cherryprof.top.rating": "PO",
   "cherryprof.top.empty": "Nothing yet",
   "cherryprof.update.available": "A new mod version is available: %s (you have %s)",
   "cherryprof.error.emptyNick": "Give a nickname: /profile <nickname>",
