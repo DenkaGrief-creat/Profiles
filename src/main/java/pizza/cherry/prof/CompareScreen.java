@@ -408,7 +408,12 @@ public class CompareScreen extends Screen {
 		}
 		boolean leftBetter = lowerIsBetter ? left < right : left > right;
 		double delta = Math.abs(left - right);
-		String text = String.format(Locale.ROOT, format, delta).replace(',', ' ');
+		String text;
+		if (format.indexOf('d') >= 0) {
+			text = String.format(Locale.ROOT, format, (long) delta).replace(',', ' ');
+		} else {
+			text = String.format(Locale.ROOT, format, delta).replace(',', ' ');
+		}
 		return leftBetter ? new String[] {leftText + " (" + text + ")", rightText}
 				: new String[] {leftText, rightText + " (" + text + ")"};
 	}
