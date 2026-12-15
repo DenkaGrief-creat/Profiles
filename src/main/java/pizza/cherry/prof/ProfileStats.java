@@ -1,5 +1,6 @@
 package pizza.cherry.prof;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -11,8 +12,14 @@ import java.util.regex.Pattern;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.dialog.DialogScreen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.server.dialog.body.DialogBody;
+import net.minecraft.server.dialog.body.ItemBody;
+import net.minecraft.server.dialog.body.PlainMessage;
+import net.minecraft.server.dialog.Dialog;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -33,6 +40,10 @@ public final class ProfileStats {
 	private static final long RESPONSE_TIMEOUT_MS = 3_500L;
 	/** Если сервер замолчал после хотя бы одной строки — считаем ответ законченным. */
 	private static final long QUIET_MS = 700L;
+	/** Сколько ждать серверное окно статистики, прежде чем взять рейтинг с сайта. */
+	private static final long WINDOW_WAIT_MS = 2_000L;
+	/** Сколько тишины в скрытом окне считать концом обновлений. */
+	private static final long WINDOW_QUIET_MS = 300L;
 	private static final int MAX_LINES = 24;
 
 	private static final Pattern FORMATTING = Pattern.compile("\u00a7.");
@@ -55,6 +66,9 @@ public final class ProfileStats {
 			"игроки", "player", "players", "статистика", "сервер", "калибровка", "калибруется");
 	private static final Pattern RANK = Pattern.compile(
 			"(?iuU)\\b(?:rank|ранг|титул|звание|лига|место)\\b[^\\p{L}\\p{N}]{0,6}([\\p{L}\\p{N} _+\\-]{1,40})");
+	/** Признаки диалога статистики: только такие диалоги перехватываем. */
+	private static final Pattern STATS_WORDS = Pattern.compile(
+			"(?iuU)\\b(?:стат\\p{L}*|stats?|рейтинг\\p{L}*|rating|ранг\\p{L}*|rank|mmr|ммр|po|очк\\p{L}*|место)\\b");
 
 	private static final Map<String, Saved> SAVED = new ConcurrentHashMap<>();
 
@@ -73,6 +87,14 @@ public final class ProfileStats {
 	private static boolean guiRead;
 	/** Сервер ответил окном, а не строками чата. */
 	private static boolean guiResponse;
+
+	/** До какого времени перехватываем окна и диалоги сервера после /stats. */
+	private static long windowDeadline;
+	/** Окно сервера, которое скрыли и содержимое которого читаем по пакетам. */
+	private static int hiddenSyncId = -1;
+	private static String hiddenTitle;
+	private static long hiddenLastData;
+	private static boolean hiddenRead;
 
 	private static String pendingNickname;
 	private static long pendingStarted;
@@ -180,6 +202,11 @@ public final class ProfileStats {
 		guiScreen = null;
 		guiTicks = 0;
 		guiRead = false;
+		closeHiddenWindow();
+		hiddenSyncId = -1;
+		hiddenTitle = null;
+		hiddenLastData = 0L;
+		hiddenRead = false;
 		synchronized (pendingLines) {
 			pendingLines.clear();
 		}
@@ -191,7 +218,8 @@ public final class ProfileStats {
 				|| current instanceof CompareScreen) {
 			lastOurScreen = current;
 		}
-		screenGuardUntil = now + RESPONSE_TIMEOUT_MS;
+		screenGuardUntil = now + WINDOW_WAIT_MS;
+		windowDeadline = now + WINDOW_WAIT_MS;
 		handler.sendCommand("stats " + nick);
 	}
 
@@ -225,6 +253,7 @@ public final class ProfileStats {
 	public static void tick() {
 		Minecraft client = Minecraft.getInstance();
 		guardProfileScreen(client);
+		tickHiddenWindow(client);
 
 		if (pendingNickname == null) {
 			return;
@@ -236,6 +265,161 @@ public final class ProfileStats {
 				&& now - pendingStarted >= 1_500L;
 		if (disconnected || timedOut || quiet) {
 			finish(disconnected);
+		}
+	}
+
+	/**
+	 * Скрывает диалог сервера, пришедший вместо чата, и читает его текст.
+	 * Вызывается из миксина до открытия окна, поэтому игрок диалог не видит.
+	 *
+	 * @return {@code true}, если пакет нужно отменить
+	 */
+	public static boolean hideServerDialog(Dialog dialog) {
+		Minecraft client = Minecraft.getInstance();
+		if (dialog == null || !isWaitingForWindow(client)) {
+			return false;
+		}
+		List<String> lines = new ArrayList<>();
+		readDialog(dialog, lines);
+		String text = String.join(" ", lines);
+		// Чужой диалог (не про статистику) не трогаем.
+		if (!STATS_WORDS.matcher(text).find()) {
+			return false;
+		}
+		if (lines.size() > 1) {
+			appendLines(lines);
+		}
+		guiResponse = true;
+		CherryProfileClient.LOGGER.info("Профиль {}: скрываю диалог сервера {}", pendingNickname, lines);
+		return true;
+	}
+
+	/**
+	 * Окно сервера уже открылось на один тик — сразу возвращаем профиль. Пакет не отменяем,
+	 * чтобы клиент и сервер остались синхронны: содержимое прочитаем из пакетов и закроем окно.
+	 */
+	public static void hideServerWindow(int syncId, String title) {
+		Minecraft client = Minecraft.getInstance();
+		if (!isWaitingForWindow(client)) {
+			return;
+		}
+		hiddenSyncId = syncId;
+		hiddenTitle = title;
+		hiddenRead = false;
+		hiddenLastData = 0L;
+		guiResponse = true;
+
+		Screen current = client.screen;
+		if (!isOurScreen(current)) {
+			Screen back = lastOurScreen;
+			if (back != null) {
+				client.setScreen(back);
+			} else if (current != null) {
+				client.setScreen(null);
+			}
+		}
+		CherryProfileClient.LOGGER.info("Профиль {}: скрываю серверное окно «{}» (sync {})",
+				pendingNickname, hiddenTitle, syncId);
+	}
+
+	/** Содержимое скрытого окна пришло целиком. */
+	public static void onServerWindowItems(int syncId, List<ItemStack> contents) {
+		if (hiddenSyncId < 0 || syncId != hiddenSyncId || pendingNickname == null || contents == null) {
+			return;
+		}
+		List<String> lines = new ArrayList<>();
+		addLine(lines, hiddenTitle);
+		// Последние 36 слотов — инвентарь игрока, его предметы к статистике не относятся.
+		int containerSlots = Math.max(0, contents.size() - 36);
+		boolean anyItem = false;
+		for (int i = 0; i < containerSlots; i++) {
+			ItemStack stack = contents.get(i);
+			if (stack == null || stack.isEmpty()) {
+				continue;
+			}
+			anyItem = true;
+			addItem(lines, stack);
+		}
+		if (!anyItem) {
+			// Окно открылось пустым: сервер пришлёт содержимое позже.
+			return;
+		}
+		appendLines(lines);
+		hiddenRead = true;
+		hiddenLastData = System.currentTimeMillis();
+	}
+
+	/** Сервер обновил один слот скрытого окна. */
+	public static void onServerWindowSlot(int syncId, int slot, ItemStack stack) {
+		if (hiddenSyncId < 0 || syncId != hiddenSyncId || pendingNickname == null
+				|| stack == null || stack.isEmpty()) {
+			return;
+		}
+		Minecraft client = Minecraft.getInstance();
+		if (client.player == null || client.player.containerMenu.containerId != syncId) {
+			return;
+		}
+		var slots = client.player.containerMenu.slots;
+		int containerSlots = Math.max(0, slots.size() - 36);
+		if (slot < 0 || slot >= containerSlots) {
+			// Слот инвентаря игрока — это не статистика.
+			return;
+		}
+		List<String> lines = new ArrayList<>();
+		addItem(lines, stack);
+		appendLines(lines);
+		hiddenRead = true;
+		hiddenLastData = System.currentTimeMillis();
+	}
+
+	/** Пока идёт ожидание ответа на /stats, окна и диалоги сервера перехватываются. */
+	private static boolean isWaitingForWindow(Minecraft client) {
+		if (pendingNickname == null || client.player == null || client.getConnection() == null) {
+			return false;
+		}
+		return System.currentTimeMillis() <= windowDeadline;
+	}
+
+	private static void tickHiddenWindow(Minecraft client) {
+		if (hiddenSyncId < 0) {
+			return;
+		}
+		if (client.player == null || client.getConnection() == null
+				|| client.player.containerMenu.containerId != hiddenSyncId) {
+			hiddenSyncId = -1;
+			return;
+		}
+		long now = System.currentTimeMillis();
+		boolean ended = pendingNickname == null;
+		boolean timeout = now >= windowDeadline;
+		boolean quiet = hiddenRead && now - hiddenLastData >= WINDOW_QUIET_MS;
+		if (ended || timeout || quiet) {
+			closeHiddenWindow();
+		}
+	}
+
+	/** Закрывает скрытое окно так же, как это сделал бы игрок, и возвращает профиль. */
+	private static void closeHiddenWindow() {
+		int syncId = hiddenSyncId;
+		hiddenSyncId = -1;
+		hiddenLastData = 0L;
+		hiddenRead = false;
+		hiddenTitle = null;
+		if (syncId < 0) {
+			return;
+		}
+		Minecraft client = Minecraft.getInstance();
+		if (client.player == null || client.getConnection() == null) {
+			return;
+		}
+		if (client.player.containerMenu.containerId != syncId) {
+			return;
+		}
+		CherryProfileClient.LOGGER.info("Профиль: закрываю скрытое серверное окно (sync {})", syncId);
+		client.player.closeContainer();
+		Screen back = lastOurScreen;
+		if (back != null && client.screen == null) {
+			client.setScreen(back);
 		}
 	}
 
@@ -289,7 +473,7 @@ public final class ProfileStats {
 			guiRead = false;
 		}
 		if (!guiRead) {
-			int added = readServerScreen(current);
+			int added = readScreen(current);
 			// -1 — окно не контейнер: читать нечего, закрываем сразу.
 			// 0 — предметов пока нет: сервер может прислать их следующим пакетом.
 			guiRead = added != 0;
@@ -312,21 +496,28 @@ public final class ProfileStats {
 	}
 
 	/**
-	 * Читает название и описание предметов серверного окна.
+	 * Читает текст серверного окна: предметы контейнера или тело диалога.
 	 *
-	 * @return число добавленных строк; -1, если окно не контейнер
+	 * @return число добавленных строк; -1, если окно не поддерживается; 0, если пока пусто
 	 */
-	private static int readServerScreen(Screen screen) {
+	private static int readScreen(Screen screen) {
 		if (pendingNickname == null) {
 			return -1;
 		}
-		if (!(screen instanceof AbstractContainerScreen<?> handled)) {
-			guiResponse = true;
-			CherryProfileClient.LOGGER.info("Профиль {}: серверное окно {} — разбор не поддерживается",
-					pendingNickname, screen.getClass().getSimpleName());
-			return -1;
+		if (screen instanceof AbstractContainerScreen<?> handled) {
+			return readContainerScreen(handled);
 		}
+		if (screen instanceof DialogScreen<?>) {
+			return readDialogScreen(screen);
+		}
+		guiResponse = true;
+		CherryProfileClient.LOGGER.info("Профиль {}: серверное окно {} — разбор не поддерживается",
+				pendingNickname, screen.getClass().getSimpleName());
+		return -1;
+	}
 
+	/** Читает название и описание предметов контейнера. */
+	private static int readContainerScreen(AbstractContainerScreen<?> handled) {
 		List<String> lines = new ArrayList<>();
 		addLine(lines, handled.getTitle().getString());
 		// Последние 36 слотов — инвентарь игрока, его предметы к статистике не относятся.
@@ -339,19 +530,92 @@ public final class ProfileStats {
 				continue;
 			}
 			anyItem = true;
-			addLine(lines, stack.getHoverName().getString());
-			var lore = stack.getComponents().get(DataComponents.LORE);
-			if (lore != null) {
-				for (var line : lore.lines()) {
-					addLine(lines, line.getString());
-				}
-			}
+			addItem(lines, stack);
 		}
 		if (!anyItem) {
 			// В контейнере пока пусто: возможно, содержимое придёт следующим пакетом.
 			return 0;
 		}
+		return appendLines(lines);
+	}
 
+	/**
+	 * Читает диалог, который сервер показывает вместо чата. Сам текст лежит в теле диалога,
+	 * а объект диалога в окне приватный — достаём его по типу поля.
+	 */
+	private static int readDialogScreen(Screen screen) {
+		Dialog dialog = findDialog(screen);
+		if (dialog == null) {
+			guiResponse = true;
+			CherryProfileClient.LOGGER.info("Профиль {}: диалог {} не прочитан",
+					pendingNickname, screen.getClass().getSimpleName());
+			return -1;
+		}
+
+		List<String> lines = new ArrayList<>();
+		readDialog(dialog, lines);
+		if (lines.size() <= 1) {
+			return 0;
+		}
+		return appendLines(lines);
+	}
+
+	/** Складывает заголовок и тело диалога в строки. */
+	private static void readDialog(Dialog dialog, List<String> lines) {
+		addLine(lines, dialog.common().title().getString());
+		for (DialogBody body : dialog.common().body()) {
+			if (body instanceof PlainMessage plain) {
+				addText(lines, plain.contents());
+			} else if (body instanceof ItemBody itemBody) {
+				var stack = itemBody.item().create();
+				if (!stack.isEmpty()) {
+					addItem(lines, stack);
+				}
+				itemBody.description().ifPresent(description -> addText(lines, description.contents()));
+			}
+		}
+	}
+
+	/** Находит в окне поле с диалогом: имя поля в разных версиях разное, тип — один. */
+	private static Dialog findDialog(Screen screen) {
+		for (Class<?> type = screen.getClass(); type != null && type != Screen.class; type = type.getSuperclass()) {
+			for (Field field : type.getDeclaredFields()) {
+				if (!Dialog.class.isAssignableFrom(field.getType())) {
+					continue;
+				}
+				try {
+					field.setAccessible(true);
+					return (Dialog) field.get(screen);
+				} catch (ReflectiveOperationException | RuntimeException exception) {
+					CherryProfileClient.LOGGER.warn("Профиль: диалог не прочитан — {}", exception.toString());
+				}
+			}
+		}
+		return null;
+	}
+
+	/** Добавляет название предмета и его описание. */
+	private static void addItem(List<String> lines, ItemStack stack) {
+		addLine(lines, stack.getHoverName().getString());
+		var lore = stack.getComponents().get(DataComponents.LORE);
+		if (lore != null) {
+			for (var line : lore.lines()) {
+				addLine(lines, line.getString());
+			}
+		}
+	}
+
+	/** Добавляет многострочный текст диалога по строкам. */
+	private static void addText(List<String> lines, Component text) {
+		if (text == null) {
+			return;
+		}
+		for (String part : text.getString().split("\\R")) {
+			addLine(lines, part);
+		}
+	}
+
+	private static int appendLines(List<String> lines) {
 		guiResponse = true;
 		int added;
 		synchronized (pendingLines) {
@@ -378,7 +642,8 @@ public final class ProfileStats {
 		}
 	}
 
-	/** Системные окна, которые нельзя закрывать вместо серверного /stats. */	private static boolean isSystemScreen(Screen screen) {
+	/** Системные окна, которые нельзя закрывать вместо серверного /stats. */
+	private static boolean isSystemScreen(Screen screen) {
 		String name = screen.getClass().getSimpleName();
 		return name.equals("DeathScreen") || name.equals("DisconnectedScreen")
 				|| name.equals("TitleScreen") || name.equals("ProgressScreen")
@@ -450,6 +715,7 @@ public final class ProfileStats {
 		if (key == null) {
 			return;
 		}
+		closeHiddenWindow();
 
 		List<String> lines;
 		synchronized (pendingLines) {

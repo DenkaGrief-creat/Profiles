@@ -11,6 +11,9 @@
 	"license": "MIT",
 	"icon": "assets/cherryprof/icon.png",
 	"environment": "client",
+	"mixins": [
+		"cherryprof.mixins.json"
+	],
 	"entrypoints": {
 		"client": [
 			"pizza.cherry.prof.CherryProfileClient"
