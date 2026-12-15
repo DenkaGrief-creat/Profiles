@@ -48,6 +48,8 @@ public class ProfileScreen extends Screen {
 	private static final int STAT_ROW_3_Y = 172;
 	private static final int STAT_BOX_WIDTH = 113;
 	private static final int STAT_BOX_HEIGHT = 28;
+	private static final int RANK_ICON_SIZE = 13;
+	private static final int RANK_ICON_TEXTURE_SIZE = 16;
 	private static final int STAT_COLUMN_2_X = CONTENT_LEFT + 119;
 	private static final int STAT_COLUMN_3_X = CONTENT_LEFT + 238;
 
@@ -697,9 +699,7 @@ public class ProfileScreen extends Screen {
 		statBox(context, x + CONTENT_LEFT, y + STAT_ROW_1_Y, "cherryprof.profile.accuracy",
 				String.format(Locale.ROOT, "%.1f %%", this.data.accuracyPercent() * count),
 				GOOD_COLOR, alpha, "cherryprof.tip.accuracy");
-		statBox(context, x + STAT_COLUMN_2_X, y + STAT_ROW_1_Y, "cherryprof.profile.mmr",
-				ProfileStats.displayRating(this.requestedName, this.data.mmr()), accent(), alpha,
-				"cherryprof.tip.rating");
+		ratingBox(context, x + STAT_COLUMN_2_X, y + STAT_ROW_1_Y, alpha);
 		statBox(context, x + STAT_COLUMN_3_X, y + STAT_ROW_1_Y, "cherryprof.profile.playtime",
 				playtimeText(shownMinutes), TEXT_COLOR, alpha, "cherryprof.tip.playtime");
 
@@ -797,6 +797,25 @@ public class ProfileScreen extends Screen {
 		frame(context, x, y, STAT_BOX_WIDTH, STAT_BOX_HEIGHT, alpha);
 		text(context, fit(Lang.get(labelKey), STAT_BOX_WIDTH - 12, 1.0F), x + 6, y + 3, 1.0F, LABEL_COLOR, alpha);
 		text(context, value, x + 6, y + 12, 1.5F, valueColor, alpha);
+	}
+
+	/** Рамка рейтинга: значок ранга слева от значения, если ранг известен. */
+	private void ratingBox(GuiGraphicsExtractor context, int x, int y, float alpha) {
+		frame(context, x, y, STAT_BOX_WIDTH, STAT_BOX_HEIGHT, alpha);
+		text(context, fit(Lang.get("cherryprof.profile.mmr"), STAT_BOX_WIDTH - 12, 1.0F), x + 6, y + 3, 1.0F,
+				LABEL_COLOR, alpha);
+
+		String value = ProfileStats.displayRating(this.requestedName, this.data.mmr());
+		int valueX = x + 6;
+		int valueWidth = STAT_BOX_WIDTH - 12;
+		// Значок всегда есть: если звания нет, рисуется тёмный значок no_rank.
+		Identifier icon = RankIcons.icon(ProfileStats.rank(this.requestedName));
+		context.blit(RenderPipelines.GUI_TEXTURED, icon, x + 6, y + 12, 0.0F, 0.0F,
+				RANK_ICON_SIZE, RANK_ICON_SIZE, RANK_ICON_TEXTURE_SIZE, RANK_ICON_TEXTURE_SIZE,
+				RANK_ICON_TEXTURE_SIZE, RANK_ICON_TEXTURE_SIZE, withAlpha(0xFFFFFFFF, alpha));
+		valueX += RANK_ICON_SIZE + 3;
+		valueWidth -= RANK_ICON_SIZE + 3;
+		text(context, fit(value, valueWidth, 1.5F), valueX, y + 12, 1.5F, accent(), alpha);
 	}
 
 	/** До часа показываем минуты, после — часы с десятыми. */
