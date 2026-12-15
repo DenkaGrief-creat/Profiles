@@ -93,6 +93,39 @@ public final class Cm2Api {
 		JsonObject info = data.has("player_info") && data.get("player_info").isJsonObject()
 				? data.getAsJsonObject("player_info") : new JsonObject();
 
+		// Рамка аватара.
+		String frameUrl = null;
+		JsonElement frameElement = data.get("avatar_frame");
+		if (frameElement != null && frameElement.isJsonObject()) {
+			frameUrl = absoluteUrl(optString(frameElement.getAsJsonObject(), "url", null));
+		}
+
+		// Фон карточки.
+		String backgroundUrl = null;
+		String backgroundKind = null;
+		Integer backgroundDim = null;
+		Boolean backgroundGlass = null;
+		Float backgroundGlassBlur = null;
+		Integer backgroundGlassOpacity = null;
+		JsonElement bgElement = data.get("profile_background");
+		if (bgElement != null && bgElement.isJsonObject()) {
+			JsonObject bg = bgElement.getAsJsonObject();
+			backgroundUrl = absoluteUrl(optString(bg, "source", null));
+			backgroundKind = optString(bg, "kind", null);
+			if (bg.has("dim") && !bg.get("dim").isJsonNull()) {
+				backgroundDim = bg.get("dim").getAsInt();
+			}
+			if (bg.has("glass") && !bg.get("glass").isJsonNull()) {
+				backgroundGlass = bg.get("glass").getAsBoolean();
+			}
+			if (bg.has("glass_blur") && !bg.get("glass_blur").isJsonNull()) {
+				backgroundGlassBlur = bg.get("glass_blur").getAsFloat();
+			}
+			if (bg.has("glass_opacity") && !bg.get("glass_opacity").isJsonNull()) {
+				backgroundGlassOpacity = bg.get("glass_opacity").getAsInt();
+			}
+		}
+
 		String clanName = null;
 		JsonElement clanElement = info.get("clan");
 		if (clanElement != null && clanElement.isJsonObject()) {
@@ -106,7 +139,22 @@ public final class Cm2Api {
 		}
 
 		return new PlayerExtra(clanName, optString(info, "clan_role", null),
-				country, optString(info, "role", null));
+				country, optString(info, "role", null),
+				frameUrl, backgroundUrl, backgroundKind, backgroundDim,
+				backgroundGlass, backgroundGlassBlur, backgroundGlassOpacity);
+	}
+
+	private static String absoluteUrl(String path) {
+		if (path == null || path.isBlank()) {
+			return null;
+		}
+		if (path.startsWith("http://") || path.startsWith("https://")) {
+			return path;
+		}
+		if (path.startsWith("/")) {
+			return "https://cm2news.xyz" + path;
+		}
+		return "https://cm2news.xyz/" + path;
 	}
 
 	private static String optString(JsonObject object, String key, String fallback) {

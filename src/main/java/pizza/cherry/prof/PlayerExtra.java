@@ -3,10 +3,23 @@ package pizza.cherry.prof;
 import java.util.Locale;
 
 /**
- * Дополнительные данные профиля с cm2news.xyz: клан, роль в клане и страна.
+ * Дополнительные данные профиля с cm2news.xyz: клан, роль в клане, страна,
+ * а также кастомный фон карточки и рамка аватара (если игрок их купил).
  * Любое поле может быть null — сайт не у всех игроков их заполняет.
  */
-public record PlayerExtra(String clanName, String clanRole, String country, String role) {
+public record PlayerExtra(
+		String clanName,
+		String clanRole,
+		String country,
+		String role,
+		String avatarFrameUrl,
+		String backgroundUrl,
+		String backgroundKind,
+		Integer backgroundDim,
+		Boolean backgroundGlass,
+		Float backgroundGlassBlur,
+		Integer backgroundGlassOpacity
+) {
 	public boolean hasClan() {
 		return clanName != null && !clanName.isBlank();
 	}
@@ -29,5 +42,13 @@ public record PlayerExtra(String clanName, String clanRole, String country, Stri
 			return clanName;
 		}
 		return clanName + " · " + clanRole;
+	}
+
+	public boolean hasFrame() {
+		return avatarFrameUrl != null && !avatarFrameUrl.isBlank();
+	}
+
+	public boolean hasBackground() {
+		return backgroundUrl != null && !backgroundUrl.isBlank();
 	}
 }
