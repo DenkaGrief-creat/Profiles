@@ -1,7 +1,12 @@
 package pizza.cherry.prof;
 
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -10,6 +15,10 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.dialog.DialogScreen;
@@ -21,6 +30,7 @@ import net.minecraft.dialog.body.PlainMessageDialogBody;
 import net.minecraft.dialog.type.Dialog;
 import net.minecraft.item.ItemStack;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 
 /**
  * Рейтинг игрока с игрового сервера.
@@ -95,6 +105,17 @@ public final class ProfileStats {
 	private static String hiddenTitle;
 	private static long hiddenLastData;
 	private static boolean hiddenRead;
+	private static boolean hiddenTitleRecorded;
+
+	/**
+	 * Серверный ресурспак CounterMine рисует окно статистики кастомным шрифтом
+	 * {@code glyphs:font}: каждый символ заголовка — это кодовая точка из font.json,
+	 * за которой стоит обычная буква или цифра в атласе шрифта. Карта переводит такие
+	 * кодовые точки в читаемый текст; для обычного текста она ничего не меняет.
+	 */
+	private static Object glyphSource;
+	private static Map<Integer, String> glyphChars;
+	private static boolean glyphWarned;
 
 	private static String pendingNickname;
 	private static long pendingStarted;
@@ -207,6 +228,7 @@ public final class ProfileStats {
 		hiddenTitle = null;
 		hiddenLastData = 0L;
 		hiddenRead = false;
+		hiddenTitleRecorded = false;
 		synchronized (pendingLines) {
 			pendingLines.clear();
 		}
@@ -234,7 +256,7 @@ public final class ProfileStats {
 			return;
 		}
 
-		String line = FORMATTING.matcher(message.getString()).replaceAll("")
+		String line = FORMATTING.matcher(decodeGlyphText(message.getString())).replaceAll("")
 				.replace('\u00a0', ' ')
 				.trim();
 		if (line.isEmpty() || line.length() > 512) {
@@ -310,8 +332,9 @@ public final class ProfileStats {
 			return;
 		}
 		hiddenSyncId = syncId;
-		hiddenTitle = title;
+		hiddenTitle = decodeGlyphText(title);
 		hiddenRead = false;
+		hiddenTitleRecorded = false;
 		hiddenLastData = 0L;
 		// Окно может открыться пустым и наполниться позже: ответ закончен только
 		// после тишины в самом окне или по общему дедлайну.
@@ -329,6 +352,19 @@ public final class ProfileStats {
 		}
 		CherryProfileClient.LOGGER.info("Профиль {}: скрываю серверное окно «{}» (sync {})",
 				pendingNickname, hiddenTitle, syncId);
+
+		// В окне статистики данные могут быть не в предметах, а в самом заголовке,
+		// нарисованном кастомным шрифтом сервера. Если рейтинг уже виден — читаем
+		// заголовок сразу и закрываем окно, не дожидаясь пустых слотов.
+		List<String> titleLines = new ArrayList<>();
+		addLine(titleLines, hiddenTitle);
+		Parsed parsed = parse(titleLines);
+		if (parsed.rating() != null || parsed.rank() != null) {
+			appendLines(titleLines);
+			hiddenRead = true;
+			hiddenTitleRecorded = true;
+			hiddenLastData = System.currentTimeMillis();
+		}
 	}
 
 	/** Содержимое скрытого окна пришло целиком. */
@@ -337,7 +373,9 @@ public final class ProfileStats {
 			return;
 		}
 		List<String> lines = new ArrayList<>();
-		addLine(lines, hiddenTitle);
+		if (!hiddenTitleRecorded) {
+			addLine(lines, hiddenTitle);
+		}
 		// Последние 36 слотов — инвентарь игрока, его предметы к статистике не относятся.
 		int containerSlots = Math.max(0, contents.size() - 36);
 		boolean anyItem = false;
@@ -354,8 +392,11 @@ public final class ProfileStats {
 			CherryProfileClient.LOGGER.info("Профиль {}: серверное окно пустое, ждём предметы", pendingNickname);
 			return;
 		}
-		appendLines(lines);
+		if (!lines.isEmpty()) {
+			appendLines(lines);
+		}
 		hiddenRead = true;
+		hiddenTitleRecorded = true;
 		hiddenLastData = System.currentTimeMillis();
 	}
 
@@ -650,10 +691,155 @@ public final class ProfileStats {
 		if (text == null) {
 			return;
 		}
-		String clean = FORMATTING.matcher(text).replaceAll("").replace('\u00a0', ' ').trim();
+		String clean = FORMATTING.matcher(decodeGlyphText(text)).replaceAll("")
+				.replace('\u00a0', ' ').trim();
 		if (!clean.isEmpty() && clean.length() <= 512) {
 			lines.add(clean);
 		}
+	}
+
+	/**
+	 * Переводит текст, набранный кастомным серверным шрифтом {@code glyphs:font},
+	 * в обычные буквы и цифры. Обычный текст возвращается как есть.
+	 */
+	private static String decodeGlyphText(String text) {
+		if (text == null || text.isEmpty()) {
+			return text;
+		}
+		Map<Integer, String> chars = glyphChars();
+		if (chars.isEmpty()) {
+			return text;
+		}
+		StringBuilder out = new StringBuilder(text.length());
+		boolean changed = false;
+		for (int i = 0; i < text.length();) {
+			int codePoint = text.codePointAt(i);
+			i += Character.charCount(codePoint);
+			String replacement = chars.get(codePoint);
+			if (replacement != null) {
+				out.append(replacement);
+				changed = true;
+			} else {
+				out.appendCodePoint(codePoint);
+			}
+		}
+		if (!changed) {
+			return text;
+		}
+		return out.toString().replace('\u00a0', ' ').replaceAll("\\s+", " ").trim();
+	}
+
+	/** Карта «кодовая точка шрифта → символ атласа» из ресурспака сервера. */
+	private static Map<Integer, String> glyphChars() {
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (client == null) {
+			return Map.of();
+		}
+		Object source = client.getResourceManager();
+		Map<Integer, String> cached = glyphChars;
+		if (source == glyphSource && cached != null) {
+			return cached;
+		}
+		synchronized (ProfileStats.class) {
+			if (source == glyphSource && glyphChars != null) {
+				return glyphChars;
+			}
+			Map<Integer, String> loaded = new HashMap<>();
+			try (InputStream stream = client.getResourceManager()
+					.open(Identifier.of("glyphs", "font/font.json"));
+					BufferedReader reader = new BufferedReader(
+							new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+				JsonElement root = JsonParser.parseReader(reader);
+				if (root != null && root.isJsonObject()) {
+					JsonElement providersElement = root.getAsJsonObject().get("providers");
+					if (providersElement != null && providersElement.isJsonArray()) {
+						JsonArray providers = providersElement.getAsJsonArray();
+						for (JsonElement providerElement : providers) {
+							if (providerElement == null || !providerElement.isJsonObject()) {
+								continue;
+							}
+							JsonObject provider = providerElement.getAsJsonObject();
+							String type = jsonString(provider, "type");
+							if ("space".equals(type)) {
+								JsonElement advances = provider.get("advances");
+								if (advances != null && advances.isJsonObject()) {
+									for (String key : advances.getAsJsonObject().keySet()) {
+										if (key != null && !key.isEmpty()) {
+											loaded.put(key.codePointAt(0), " ");
+										}
+									}
+								}
+							} else if ("bitmap".equals(type)) {
+								String file = jsonString(provider, "file");
+								JsonElement charsElement = provider.get("chars");
+								if (charsElement == null || !charsElement.isJsonArray()) {
+									continue;
+								}
+								boolean atlas = file != null && file.endsWith("minecraft_font.png");
+								int cell = 0;
+								for (JsonElement rowElement : charsElement.getAsJsonArray()) {
+									if (rowElement == null || !rowElement.isJsonPrimitive()) {
+										continue;
+									}
+									String row = rowElement.getAsString();
+									for (int i = 0; i < row.length();) {
+										int codePoint = row.codePointAt(i);
+										i += Character.charCount(codePoint);
+										int currentCell = cell++;
+										if (codePoint == ' ') {
+											continue;
+										}
+										if (atlas) {
+											String character = atlasCharacter(currentCell);
+											if (character != null) {
+												loaded.put(codePoint, character);
+											}
+										} else {
+											// Картинка-иконка или фон окна, а не буква.
+											loaded.put(codePoint, " ");
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			} catch (Exception exception) {
+				if (!glyphWarned) {
+					glyphWarned = true;
+					CherryProfileClient.LOGGER.info(
+							"Профиль: серверный шрифт glyphs:font не загружен ({})", exception.toString());
+				}
+			}
+			glyphSource = source;
+			glyphChars = loaded;
+			return loaded;
+		}
+	}
+
+	private static String jsonString(JsonObject object, String name) {
+		JsonElement element = object.get(name);
+		return element != null && element.isJsonPrimitive() ? element.getAsString() : null;
+	}
+
+	/** Символ, нарисованный в ячейке атласа {@code minecraft_font.png} (сетка 16×16). */
+	private static String atlasCharacter(int cell) {
+		if (cell >= 0 && cell <= 94) {
+			return String.valueOf((char) (32 + cell));
+		}
+		if (cell >= 96 && cell <= 115) {
+			return String.valueOf("БГДЖЗИЛПУФЦЧШЩЪЫЬЭЮЯ".charAt(cell - 96));
+		}
+		if (cell >= 116 && cell <= 139) {
+			return String.valueOf("бвгджзиклмнптфцчшщъыьэюя".charAt(cell - 116));
+		}
+		return switch (cell) {
+			case 140 -> "Й";
+			case 141 -> "й";
+			case 142 -> "Ё";
+			case 143 -> "ё";
+			default -> null;
+		};
 	}
 
 	/** Системные окна, которые нельзя закрывать вместо серверного /stats. */
@@ -850,6 +1036,50 @@ public final class ProfileStats {
 		if (rank.isBlank() || rank.matches("[0-9 \\s]+")) {
 			return null;
 		}
-		return rank;
+		return normalizeRankHomoglyphs(rank);
+	}
+
+	/**
+	 * В кастомном шрифте CounterMine русские буквы, совпадающие по начертанию
+	 * с латинскими, закодированы латинскими символами. Возвращаем званию обычную кириллицу.
+	 */
+	private static String normalizeRankHomoglyphs(String rank) {
+		boolean cyrillic = false;
+		for (int i = 0; i < rank.length(); i++) {
+			char c = rank.charAt(i);
+			if (c >= '\u0400' && c <= '\u04ff') {
+				cyrillic = true;
+				break;
+			}
+		}
+		if (!cyrillic) {
+			return rank;
+		}
+		StringBuilder out = new StringBuilder(rank.length());
+		for (int i = 0; i < rank.length(); i++) {
+			char c = rank.charAt(i);
+			out.append(switch (c) {
+				case 'A' -> 'А';
+				case 'B' -> 'В';
+				case 'C' -> 'С';
+				case 'E' -> 'Е';
+				case 'H' -> 'Н';
+				case 'K' -> 'К';
+				case 'M' -> 'М';
+				case 'O' -> 'О';
+				case 'P' -> 'Р';
+				case 'T' -> 'Т';
+				case 'X' -> 'Х';
+				case 'a' -> 'а';
+				case 'c' -> 'с';
+				case 'e' -> 'е';
+				case 'o' -> 'о';
+				case 'p' -> 'р';
+				case 'x' -> 'х';
+				case 'y' -> 'у';
+				default -> c;
+			});
+		}
+		return out.toString();
 	}
 }
