@@ -30,7 +30,10 @@ public final class CherryProfileClient implements ClientModInitializer {
 		ClientReceiveMessageEvents.GAME.register((message, overlay) -> ProfileStats.onMessage(message));
 		ClientReceiveMessageEvents.CHAT.register((message, signedMessage, sender, params, timestamp) ->
 				ProfileStats.onMessage(message));
-		ClientTickEvents.END_CLIENT_TICK.register(client -> ProfileStats.tick());
+		ClientTickEvents.END_CLIENT_TICK.register(client -> {
+			ProfileStats.tick();
+			NicknameSuggestions.attachToCommandTree(client);
+		});
 	}
 
 	/**

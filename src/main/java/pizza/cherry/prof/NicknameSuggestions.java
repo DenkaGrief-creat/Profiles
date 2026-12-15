@@ -8,8 +8,12 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import com.mojang.brigadier.tree.ArgumentCommandNode;
+import com.mojang.brigadier.tree.CommandNode;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
+import net.minecraft.client.Minecraft;
 
+import java.lang.reflect.Field;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -76,6 +80,10 @@ public final class NicknameSuggestions implements SuggestionProvider<FabricClien
 	// клавиши не должно заново дёргать сайт.
 	private static final Map<String, Cached> CACHE = new ConcurrentHashMap<>();
 	private static final Map<String, CompletableFuture<List<String>>> PENDING = new ConcurrentHashMap<>();
+
+	/** Узел /compare той ветки команд, к которой уже привязаны подсказки. */
+	private static CommandNode<?> patchedCompare;
+	private static boolean patchWarned;
 
 	private NicknameSuggestions() {
 	}
@@ -203,6 +211,57 @@ public final class NicknameSuggestions implements SuggestionProvider<FabricClien
 			}
 		}
 		return List.copyOf(names);
+	}
+
+	/**
+	 * Если на сервере уже есть своя команда {@code /compare}, её аргументы попадают в дерево
+	 * подсказок чата вместе с нашими. Ставим подсказки ников на все аргументы этой команды,
+	 * чтобы подсказки работали при любом наборе аргументов сервера.
+	 */
+	public static void attachToCommandTree(Minecraft client) {
+		if (client == null || client.getConnection() == null) {
+			return;
+		}
+		CommandNode<?> compare = client.getConnection().getCommands().getRoot().getChild("compare");
+		if (compare == null || compare == patchedCompare) {
+			return;
+		}
+		patchedCompare = compare;
+		for (CommandNode<?> child : compare.getChildren()) {
+			patchArgument(child, 0);
+		}
+	}
+
+	private static void patchArgument(CommandNode<?> node, int depth) {
+		if (node instanceof ArgumentCommandNode<?, ?> argument) {
+			if ((Object) argument.getCustomSuggestions() != INSTANCE) {
+				try {
+					setCustomSuggestions(argument);
+				} catch (ReflectiveOperationException | RuntimeException exception) {
+					if (!patchWarned) {
+						patchWarned = true;
+						CherryProfileClient.LOGGER.warn(
+								"Не удалось включить подсказки ников для /compare: {}", exception.toString());
+					}
+				}
+			}
+		}
+		if (depth < 2) {
+			for (CommandNode<?> child : node.getChildren()) {
+				patchArgument(child, depth + 1);
+			}
+		}
+	}
+
+	/** Поле с подсказкой в Brigadier приватное; ищем его по типу, чтобы не зависеть от имени. */
+	private static void setCustomSuggestions(ArgumentCommandNode<?, ?> node) throws ReflectiveOperationException {
+		for (Field field : ArgumentCommandNode.class.getDeclaredFields()) {
+			if (SuggestionProvider.class.isAssignableFrom(field.getType())) {
+				field.setAccessible(true);
+				field.set(node, INSTANCE);
+				return;
+			}
+		}
 	}
 
 	private record Cached(long at, List<String> names) {

@@ -31,9 +31,9 @@ public final class RankIcons {
 		String[] words = text.split("[^\\p{L}\\p{N}]+");
 
 		// ТОП-10, TOP 10, топ10 — сначала: «топ» есть только у этих званий.
+		// В ответе сервера «ТОП» может быть набрано смесью латинских и русских букв.
 		for (int i = 0; i < words.length - 1; i++) {
-			if ((words[i].equals("топ") || words[i].equals("top"))
-					&& words[i + 1].matches("\\d{1,2}")) {
+			if (isTopWord(words[i]) && words[i + 1].matches("\\d{1,2}")) {
 				String top = topIcon(Integer.parseInt(words[i + 1]));
 				if (top != null) {
 					return top;
@@ -72,6 +72,16 @@ public final class RankIcons {
 			return withTier("iridescent", tier);
 		}
 		return NO_RANK;
+	}
+
+	/** «ТОП»/«TOP» с любыми сочетаниями латинских и русских букв-двойников. */
+	private static boolean isTopWord(String word) {
+		if (word.length() != 3) {
+			return false;
+		}
+		return "ттt".indexOf(word.charAt(0)) >= 0
+				&& "ооo".indexOf(word.charAt(1)) >= 0
+				&& "ппp".indexOf(word.charAt(2)) >= 0;
 	}
 
 	/** Ступень звания: I → 1, II → 2, III → 3; 0 — ступень не указана. */
