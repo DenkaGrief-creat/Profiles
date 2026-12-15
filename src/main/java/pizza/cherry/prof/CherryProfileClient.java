@@ -23,6 +23,7 @@ public final class CherryProfileClient implements ClientModInitializer {
 			dispatcher.register(profileCommand("profile"));
 			dispatcher.register(profileCommand("p"));
 			dispatcher.register(compareCommand());
+			dispatcher.register(topCommand());
 		});
 
 		// Ответ на /stats <ник> приходит обычным сообщением сервера. Собираем его здесь,
@@ -33,6 +34,7 @@ public final class CherryProfileClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			ProfileStats.tick();
 			NicknameSuggestions.attachToCommandTree(client);
+			UpdateCheck.tick(client);
 		});
 	}
 
@@ -64,6 +66,17 @@ public final class CherryProfileClient implements ClientModInitializer {
 									client.execute(() -> client.setScreen(new CompareScreen(first, second)));
 									return 1;
 								})));
+	}
+
+	/** /top — таблица лидеров cherry.pizza по убийствам. */
+	private static LiteralArgumentBuilder<FabricClientCommandSource> topCommand() {
+		return ClientCommands.literal("top")
+				.executes(context -> {
+					Minecraft client = Minecraft.getInstance();
+					LOGGER.info("Команда /top: получена");
+					client.execute(() -> client.setScreen(new TopScreen()));
+					return 1;
+				});
 	}
 
 	private static int openProfile(FabricClientCommandSource source, String name, String nickname) {

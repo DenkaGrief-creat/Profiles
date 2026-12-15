@@ -16,7 +16,7 @@ import net.minecraft.util.Mth;
  */
 public class ProfileSettingsScreen extends Screen {
 	private static final int PANEL_WIDTH = 340;
-	private static final int PANEL_HEIGHT = 344;
+	private static final int PANEL_HEIGHT = 372;
 	private static final int PADDING = 16;
 	private static final int HEADER_HEIGHT = 28;
 
@@ -37,7 +37,8 @@ public class ProfileSettingsScreen extends Screen {
 
 	private static final int RATING_Y = 252;
 
-	private static final int RESET_Y = 284;
+	private static final int SOUND_Y = 284;
+	private static final int RESET_Y = 312;
 	private static final int RESET_WIDTH = 148;
 	private static final int RESET_HEIGHT = 22;
 
@@ -190,6 +191,8 @@ public class ProfileSettingsScreen extends Screen {
 				Lang.get(config.serverRating() ? "cherryprof.settings.rating.server"
 						: "cherryprof.settings.rating.site"),
 				config.serverRating());
+		toggleButton(context, x + PADDING, y + SOUND_Y, SLIDER_WIDTH,
+				Lang.get("cherryprof.settings.sound"), config.sound());
 	}
 
 	private void renderReset(GuiGraphicsExtractor context, int x, int y) {
@@ -330,6 +333,12 @@ public class ProfileSettingsScreen extends Screen {
 			return true;
 		}
 
+		if (inside(mouseX, mouseY, PADDING, SOUND_Y, SLIDER_WIDTH, TOGGLE_HEIGHT)) {
+			playClick();
+			toggleSound();
+			return true;
+		}
+
 		if (inside(mouseX, mouseY, PANEL_WIDTH - PADDING - RESET_WIDTH, RESET_Y, RESET_WIDTH, RESET_HEIGHT)) {
 			playClick();
 			reset();
@@ -399,6 +408,13 @@ public class ProfileSettingsScreen extends Screen {
 				config.serverRating() ? "с сервера (/stats)" : "с сайта");
 	}
 
+	private void toggleSound() {
+		ProfileConfig config = ProfileConfig.get();
+		config.sound(!config.sound());
+		config.save();
+		CherryProfileClient.LOGGER.info("Профиль: звук кнопок — {}", config.sound() ? "вкл" : "выкл");
+	}
+
 	private void reset() {
 		ProfileConfig config = ProfileConfig.get();
 		config.reset();
@@ -407,6 +423,9 @@ public class ProfileSettingsScreen extends Screen {
 	}
 
 	private void playClick() {
+		if (!ProfileConfig.get().sound()) {
+			return;
+		}
 		Minecraft.getInstance().getSoundManager()
 				.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
 	}

@@ -68,7 +68,7 @@ public final class ProfileApi {
 	public static void load(String rawNickname, Consumer<ProfileData> onSuccess, Consumer<String> onError) {
 		String nickname = rawNickname.trim().toLowerCase(Locale.ROOT);
 		if (nickname.isEmpty()) {
-			onError.accept("Укажите никнейм: /profile <nickname>");
+			onError.accept(Lang.get("cherryprof.error.emptyNick"));
 			return;
 		}
 
@@ -95,7 +95,7 @@ public final class ProfileApi {
 						HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
 
 				if (response.statusCode() != 200) {
-					onError.accept("Сайт ответил HTTP " + response.statusCode());
+					onError.accept(Lang.get("cherryprof.error.http", response.statusCode()));
 					return;
 				}
 
@@ -104,13 +104,13 @@ public final class ProfileApi {
 				onError.accept(e.getMessage());
 			} catch (IOException e) {
 				CherryProfileClient.LOGGER.warn("Не удалось загрузить профиль {}", nickname, e);
-				onError.accept("Нет соединения с cherry.pizza");
+				onError.accept(Lang.get("cherryprof.error.noConnection"));
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
-				onError.accept("Загрузка прервана");
+				onError.accept(Lang.get("cherryprof.error.interrupted"));
 			} catch (Exception e) {
 				CherryProfileClient.LOGGER.warn("Ошибка разбора профиля {}", nickname, e);
-				onError.accept("Не удалось прочитать ответ сайта");
+				onError.accept(Lang.get("cherryprof.error.parse"));
 			}
 		});
 	}
@@ -124,17 +124,17 @@ public final class ProfileApi {
 					? firstError.getAsJsonObject("extensions") : new JsonObject();
 			if (extensions.has("classification")
 					&& "NOT_FOUND".equals(extensions.get("classification").getAsString())) {
-				throw new ProfileException("Игрок не найден на cherry.pizza");
+				throw new ProfileException(Lang.get("cherryprof.error.notFound"));
 			}
-			String message = firstError.has("message") ? firstError.get("message").getAsString() : "неизвестная ошибка";
-			throw new ProfileException("Сайт вернул ошибку: " + message);
+			String message = firstError.has("message") ? firstError.get("message").getAsString() : "?";
+			throw new ProfileException(Lang.get("cherryprof.error.site", message));
 		}
 
 		JsonObject data = root.has("data") && root.get("data").isJsonObject()
 				? root.getAsJsonObject("data") : new JsonObject();
 		JsonElement accountElement = data.get("accountByNickname");
 		if (accountElement == null || accountElement.isJsonNull()) {
-			throw new ProfileException("Игрок не найден на cherry.pizza");
+			throw new ProfileException(Lang.get("cherryprof.error.notFound"));
 		}
 
 		JsonObject account = accountElement.getAsJsonObject();
@@ -224,13 +224,13 @@ public final class ProfileApi {
 
 				HttpResponse<byte[]> response = HTTP.send(request, HttpResponse.BodyHandlers.ofByteArray());
 				if (response.statusCode() != 200 || response.body().length == 0) {
-					onError.accept("HTTP " + response.statusCode());
+					onError.accept(Lang.get("cherryprof.error.http", response.statusCode()));
 					return;
 				}
 				onSuccess.accept(response.body());
 			} catch (Exception e) {
 				CherryProfileClient.LOGGER.warn("Не удалось скачать аватар {}", url, e);
-				onError.accept("Изображение недоступно");
+				onError.accept(Lang.get("cherryprof.error.image"));
 			}
 		});
 	}

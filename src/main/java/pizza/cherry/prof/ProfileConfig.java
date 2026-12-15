@@ -42,6 +42,8 @@ public final class ProfileConfig {
 	private boolean showStats = true;
 	// Boolean, а не boolean: в старых конфигах поля нет, и по умолчанию оно включено.
 	private Boolean serverRating;
+	// Boolean, а не boolean: звук включён по умолчанию, даже если поля в конфиге ещё нет.
+	private Boolean sound;
 
 	private ProfileConfig() {
 	}
@@ -70,6 +72,7 @@ public final class ProfileConfig {
 				config.showClan = saved.showClan;
 				config.showStats = saved.showStats;
 				config.serverRating = saved.serverRating == null ? Boolean.TRUE : saved.serverRating;
+				config.sound = saved.sound == null ? Boolean.TRUE : saved.sound;
 			}
 		} catch (Exception e) {
 			CherryProfileClient.LOGGER.warn("Настройки профиля не прочитаны, беру значения по умолчанию", e);
@@ -135,6 +138,7 @@ public final class ProfileConfig {
 		this.showClan = true;
 		this.showStats = true;
 		this.serverRating = Boolean.TRUE;
+		this.sound = Boolean.TRUE;
 	}
 
 	/** Прозрачность окна: 0.35 — почти прозрачное, 1 — плотный фон. */
@@ -178,6 +182,15 @@ public final class ProfileConfig {
 
 	public void serverRating(boolean value) {
 		this.serverRating = value;
+	}
+
+	/** Звук щелчка кнопок. */
+	public boolean sound() {
+		return this.sound == null || this.sound;
+	}
+
+	public void sound(boolean value) {
+		this.sound = value;
 	}
 
 	/** Яркий цвет для любого оттенка — нужен для градиента на ползунке. */
