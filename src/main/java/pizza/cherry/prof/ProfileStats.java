@@ -245,7 +245,7 @@ public final class ProfileStats {
 		// Наше окно уже открыто — запоминаем его, чтобы вернуть после серверного.
 		Screen current = client.currentScreen;
 		if (current instanceof ProfileScreen || current instanceof ProfileSettingsScreen
-				|| current instanceof CompareScreen) {
+				|| current instanceof CompareScreen || current instanceof TopScreen) {
 			lastOurScreen = current;
 		}
 		screenGuardUntil = now + WINDOW_WAIT_MS;
@@ -555,7 +555,7 @@ public final class ProfileStats {
 
 	private static boolean isOurScreen(Screen screen) {
 		return screen instanceof ProfileScreen || screen instanceof ProfileSettingsScreen
-				|| screen instanceof CompareScreen;
+				|| screen instanceof CompareScreen || screen instanceof TopScreen;
 	}
 
 	/**
@@ -868,7 +868,7 @@ public final class ProfileStats {
 	/** Запоминает наше окно, чтобы вернуть его после серверного окна /stats. */
 	public static void rememberScreen(Screen screen) {
 		if (screen instanceof ProfileScreen || screen instanceof ProfileSettingsScreen
-				|| screen instanceof CompareScreen) {
+				|| screen instanceof CompareScreen || screen instanceof TopScreen) {
 			lastOurScreen = screen;
 		}
 	}
@@ -1024,6 +1024,10 @@ public final class ProfileStats {
 	public static boolean isPending(String nickname) {
 		String nick = normalize(nickname);
 		return nick != null && pendingNickname != null && pendingNickname.equals(nick.toLowerCase(Locale.ROOT));
+	}
+
+	public static boolean hasPending() {
+		return pendingNickname != null;
 	}
 
 	/** Формат больших чисел: 12 345. */
