@@ -22,6 +22,8 @@
   "cherryprof.profile.shots": "ВЫСТРЕЛОВ",
   "cherryprof.profile.matches": "МАТЧИ",
   "cherryprof.profile.picks": "ПОДОБРАНО",
+  "cherryprof.profile.compare": "СРАВНИТЬ",
+  "cherryprof.profile.copied": "Ник скопирован",
   "cherryprof.common.close": "Esc — закрыть",
   "cherryprof.common.back": "Esc — назад",
   "cherryprof.tip.kd": "Убийства, делённые на смерти",

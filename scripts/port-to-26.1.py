@@ -91,6 +91,7 @@ REPLACEMENTS = [
     ("Text text", "Component text"),
     ("net.minecraft.item.ItemStack", "net.minecraft.world.item.ItemStack"),
     ("Click click", "MouseButtonEvent click"),
+    (".keyboard.setClipboard(", ".keyboardHandler.setClipboard("),
     (".getNetworkHandler()", ".getConnection()"),
     (".getCommandDispatcher()", ".getCommands()"),
     (".sendChatCommand(", ".sendCommand("),
