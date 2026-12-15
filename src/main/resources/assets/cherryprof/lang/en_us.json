@@ -22,6 +22,8 @@
   "cherryprof.profile.shots": "SHOTS",
   "cherryprof.profile.matches": "MATCHES",
   "cherryprof.profile.picks": "PICKUPS",
+  "cherryprof.profile.compare": "COMPARE",
+  "cherryprof.profile.copied": "Nickname copied",
   "cherryprof.common.close": "Esc — close",
   "cherryprof.common.back": "Esc — back",
   "cherryprof.tip.kd": "Kills divided by deaths",

@@ -67,6 +67,13 @@ public class ProfileScreen extends Screen {
 	/** Белая шестерёнка: белый цвет заменится цветом интерфейса. */
 	private static final Identifier GEAR_TEXTURE = Identifier.fromNamespaceAndPath(CherryProfileClient.MOD_ID, "textures/gui/gear.png");
 
+	// Кнопка «Сравнить» внизу левой колонки.
+	private static final int COMPARE_WIDTH = 104;
+	private static final int COMPARE_HEIGHT = 16;
+	private static final int COMPARE_X = (LEFT_WIDTH - COMPARE_WIDTH) / 2;
+	private static final int COMPARE_Y = 192;
+	private static final long COPIED_HINT_MS = 1800L;
+
 	// Кнопка повтора в окне ошибки.
 	private static final int RETRY_WIDTH = 92;
 	private static final int RETRY_HEIGHT = 20;
@@ -109,6 +116,9 @@ public class ProfileScreen extends Screen {
 	private Identifier avatarId;
 	private int avatarWidth;
 	private int avatarHeight;
+
+	private long copiedUntil;
+	private String copiedNick = "";
 
 	private enum State {
 		LOADING,
@@ -374,6 +384,11 @@ public class ProfileScreen extends Screen {
 		if (ProfileConfig.get().showClan()) {
 			renderExtraLeft(context, x, y, contentAlpha(now, 4));
 		}
+		renderCompareButton(context, x, y, Math.round(mouseX), Math.round(mouseY), contentAlpha(now, 5));
+		if (now < this.copiedUntil) {
+			centeredText(context, Lang.get("cherryprof.profile.copied"), x + LEFT_WIDTH / 2, y + 214, 1.0F,
+					GOOD_COLOR, this.windowAlpha);
+		}
 		renderTooltip(context, x, y, mouseX, mouseY);
 	}
 
@@ -454,6 +469,20 @@ public class ProfileScreen extends Screen {
 			cursor += chipWidth + gap;
 		}
 		text(context, clan, cursor, rowY, 1.0F, this.extra.hasClan() ? accent() : HINT_COLOR, alpha);
+	}
+
+	/** Кнопка «Сравнить»: открывает окно сравнения с самим игроком. */
+	private void renderCompareButton(GuiGraphicsExtractor context, int x, int y, int mouseX, int mouseY, float alpha) {
+		int bx = x + COMPARE_X;
+		int by = y + COMPARE_Y;
+		boolean hovered = mouseX >= COMPARE_X && mouseX < COMPARE_X + COMPARE_WIDTH
+				&& mouseY >= COMPARE_Y && mouseY < COMPARE_Y + COMPARE_HEIGHT;
+		context.fill(bx, by, bx + COMPARE_WIDTH, by + COMPARE_HEIGHT,
+				bg(withAlpha(hovered ? accent() : fieldBg(), alpha)));
+		border(context, bx, by, COMPARE_WIDTH, COMPARE_HEIGHT,
+				bg(withAlpha(hovered ? accent() : borderColor(), alpha)));
+		String label = Lang.get("cherryprof.profile.compare");
+		centeredText(context, label, x + LEFT_WIDTH / 2, by + 4, 1.0F, hovered ? 0xFF10161C : TEXT_COLOR, alpha);
 	}
 
 	private void renderRating(GuiGraphicsExtractor context, int x, int y, long now) {
@@ -920,6 +949,19 @@ public class ProfileScreen extends Screen {
 				return true;
 			}
 
+			if (this.state == State.READY) {
+				if (inside(mouseX, mouseY, COMPARE_X, COMPARE_Y, COMPARE_WIDTH, COMPARE_HEIGHT)) {
+					openCompare();
+					return true;
+				}
+				// Клик по нику копирует его в буфер обмена.
+				if (this.data != null
+						&& inside(mouseX, mouseY, 0, TOP_NAME_Y - 4, LEFT_WIDTH, BOTTOM_NAME_Y + 12 - (TOP_NAME_Y - 4))) {
+					copyNickname();
+					return true;
+				}
+			}
+
 			if (this.state == State.ERROR
 					&& inside(mouseX, mouseY, PANEL_WIDTH / 2 - RETRY_WIDTH / 2, 128, RETRY_WIDTH, RETRY_HEIGHT)) {
 				playClick();
@@ -929,6 +971,35 @@ public class ProfileScreen extends Screen {
 			}
 		}
 		return super.mouseClicked(click, doubled);
+	}
+
+	/** Открывает сравнение с игроком, который смотрит профиль. */
+	private void openCompare() {
+		if (this.data == null) {
+			return;
+		}
+		Minecraft client = Minecraft.getInstance();
+		String own = client != null && client.player != null
+				? client.player.getGameProfile().name() : null;
+		if (own == null || own.isBlank()) {
+			return;
+		}
+		playClick();
+		CherryProfileClient.LOGGER.info("Профиль {}: открываю сравнение с {}", this.requestedName, own);
+		Minecraft.getInstance().setScreen(new CompareScreen(this.requestedName, own));
+	}
+
+	/** Копирует ник игрока в буфер обмена и показывает подсказку. */
+	private void copyNickname() {
+		String nick = this.data.bottomName();
+		if (nick == null || nick.isBlank()) {
+			return;
+		}
+		playClick();
+		Minecraft.getInstance().keyboardHandler.setClipboard(nick);
+		this.copiedNick = nick;
+		this.copiedUntil = System.currentTimeMillis() + COPIED_HINT_MS;
+		CherryProfileClient.LOGGER.info("Профиль {}: ник скопирован в буфер обмена", this.requestedName);
 	}
 
 	/** Повторная загрузка в обход памяти. */
