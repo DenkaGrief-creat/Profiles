@@ -63,7 +63,7 @@ public class ProfileScreen extends Screen {
 	private static final int GEAR_ICON_SIZE = 12;
 	private static final int GEAR_TEXTURE_SIZE = 64;
 	/** Белая шестерёнка: белый цвет заменится цветом интерфейса. */
-	private static final Identifier GEAR_TEXTURE = Identifier.fromNamespaceAndPath(CherryProfileClient.MOD_ID, "gui/gear");
+	private static final Identifier GEAR_TEXTURE = Identifier.fromNamespaceAndPath(CherryProfileClient.MOD_ID, "textures/gui/gear.png");
 
 	// Кнопка повтора в окне ошибки.
 	private static final int RETRY_WIDTH = 92;
