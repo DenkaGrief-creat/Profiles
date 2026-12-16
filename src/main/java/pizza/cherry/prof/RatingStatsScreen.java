@@ -3,451 +3,443 @@ package pizza.cherry.prof;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
+import org.lwjgl.glfw.GLFW;
 
+/**
+ * Экран статистики рейтинга: текущее звание и PO, лестница соседних рангов
+ * и последние матчи ranked competitive de.
+ */
 public class RatingStatsScreen extends Screen {
-   private static final int PANEL_WIDTH = 520;
-   private static final int PANEL_HEIGHT = 348;
-   private static final int HEADER_HEIGHT = 28;
-   private static final int PLATE_SIZE = 40;
-   private static final int PLAYER_ICON_SIZE = 32;
-   private static final int PLAYER_ICON_TEXTURE_SIZE = 16;
-   private static final int PLATE_Y = 32;
-   private static final int NEIGHBOR_ICON_SIZE = 22;
-   private static final int NEIGHBOR_ICON_Y = 130;
-   private static final int CARD_LOWER_X = 90;
-   private static final int CARD_CURRENT_X = 260;
-   private static final int CARD_HIGHER_X = 430;
-   private static final int BAR_LEFT = 60;
-   private static final int BAR_RIGHT = 460;
-   private static final int BAR_Y = 113;
-   private static final int BAR_HEIGHT = 8;
-   private static final int DIVIDER_Y = 186;
-   private static final int MATCHES_TITLE_Y = 193;
-   private static final int MATCHES_HEADER_Y = 206;
-   private static final int MATCHES_ROW_Y = 218;
-   private static final int MATCHES_LEFT = 16;
-   private static final int MATCHES_WIDTH = 488;
-   private static final int MATCHES_RIGHT = 504;
-   private static final int MATCH_ROW_HEIGHT = 17;
-   private static final int MATCH_ROW_PITCH = 19;
-   private static final int COL_RESULT = 22;
-   private static final int COL_MAP = 92;
-   private static final int COL_SCORE = 198;
-   private static final int COL_KDA = 248;
-   private static final int COL_DATE_RIGHT = 498;
-   private static final int FOOTER_DIVIDER_Y = 320;
-   private static final int FOOTER_Y = 330;
-   private static final int TEXT_COLOR = -1;
-   private static final int LABEL_COLOR = -7562843;
-   private static final int HINT_COLOR = -11181973;
-   private static final int WARN_COLOR = -38037;
-   private static final int WIN_COLOR = 0xFF5FD068;
-   private static final int LOSS_COLOR = 0xFFE05C5C;
-   private static final long WINDOW_FADE_MS = 380L;
-   private final Screen parent;
-   private final String nickname;
-   private final long siteMmr;
-   private final long openTimeMs = System.currentTimeMillis();
-   private float windowAlpha = 1.0F;
-   private float panelX;
-   private float panelY;
-   private float panelScale = 1.0F;
+	private static final int PANEL_WIDTH = 520;
+	private static final int PANEL_HEIGHT = 348;
+	private static final int HEADER_HEIGHT = 28;
+	private static final int PLATE_SIZE = 40;
+	private static final int PLAYER_ICON_SIZE = 32;
+	private static final int PLAYER_ICON_TEXTURE_SIZE = 16;
+	private static final int PLATE_Y = 32;
+	private static final int NEIGHBOR_ICON_SIZE = 22;
+	private static final int NEIGHBOR_ICON_Y = 130;
+	private static final int CARD_LOWER_X = 90;
+	private static final int CARD_CURRENT_X = 260;
+	private static final int CARD_HIGHER_X = 430;
+	private static final int BAR_LEFT = 60;
+	private static final int BAR_RIGHT = 460;
+	private static final int BAR_Y = 113;
+	private static final int BAR_HEIGHT = 8;
+	private static final int DIVIDER_Y = 186;
+	private static final int MATCHES_TITLE_Y = 193;
+	private static final int MATCHES_HEADER_Y = 206;
+	private static final int MATCHES_ROW_Y = 218;
+	private static final int MATCHES_LEFT = 16;
+	private static final int MATCHES_WIDTH = 488;
+	private static final int MATCHES_RIGHT = 504;
+	private static final int MATCH_ROW_HEIGHT = 17;
+	private static final int MATCH_ROW_PITCH = 19;
+	private static final int COL_RESULT = 22;
+	private static final int COL_MAP = 92;
+	private static final int COL_SCORE = 198;
+	private static final int COL_KDA = 248;
+	private static final int COL_DATE_RIGHT = 498;
+	private static final int FOOTER_DIVIDER_Y = 320;
+	private static final int FOOTER_Y = 330;
+	private static final int TEXT_COLOR = 0xFFFFFFFF;
+	private static final int LABEL_COLOR = 0xFF8C99A5;
+	private static final int HINT_COLOR = 0xFF55606B;
+	private static final int WARN_COLOR = 0xFFFF6B6B;
+	private static final int WIN_COLOR = 0xFF5FD068;
+	private static final int LOSS_COLOR = 0xFFE05C5C;
+	private static final long WINDOW_FADE_MS = 380L;
 
-   public RatingStatsScreen(Screen parent, String nickname, long siteMmr) {
-      super(Component.literal(Lang.get("cherryprof.rating.title")));
-      this.parent = parent;
-      this.nickname = nickname;
-      this.siteMmr = siteMmr;
-   }
+	private final Screen parent;
+	private final String nickname;
+	private final long siteMmr;
+	private final long openTimeMs = System.currentTimeMillis();
+	private float windowAlpha = 1.0F;
+	private float panelX;
+	private float panelY;
+	private float panelScale = 1.0F;
 
-   protected void init() {
-      CherryProfileClient.LOGGER.info("Rating stats {}: screen created", this.nickname);
-      ProfileStats.request(this.nickname);
-      RankedMatches.request(this.nickname, false);
-   }
+	public RatingStatsScreen(Screen parent, String nickname, long siteMmr) {
+		super(Component.literal(Lang.get("cherryprof.rating.title")));
+		this.parent = parent;
+		this.nickname = nickname;
+		this.siteMmr = siteMmr;
+	}
 
-   private float uiScale() {
-      float fit = Math.min(1.0F, Math.min((this.height - 20) / 348.0F, (this.width - 20) / 520.0F));
-      return Math.max(0.4F, fit * ProfileConfig.get().uiScale());
-   }
+	@Override
+	protected void init() {
+		CherryProfileClient.LOGGER.info("Статистика рейтинга {}: окно создано", this.nickname);
+		ProfileStats.request(this.nickname);
+		RankedMatches.request(this.nickname, false);
+	}
 
-   public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
-      long now = System.currentTimeMillis();
-      float fade = easeOutCubic(Mth.clamp((float)(now - this.openTimeMs) / 380.0F, 0.0F, 1.0F));
-      this.windowAlpha = fade;
-      context.fill(0, 0, this.width, this.height, withAlpha(-1728053248, fade));
-      float scale = this.uiScale();
-      int slide = Math.round((1.0F - fade) * 10.0F);
-      this.panelScale = scale;
-      this.panelX = (this.width - 520.0F * scale) / 2.0F;
-      this.panelY = (this.height - 348.0F * scale) / 2.0F + slide;
-      context.pose().pushMatrix();
-      context.pose().translate(this.panelX, this.panelY);
-      context.pose().scale(scale, scale);
-      this.renderCard(context, 0, 0);
-      this.renderContent(context, 0, 0);
-      context.pose().popMatrix();
-   }
+	private float uiScale() {
+		float fit = Math.min(1.0F, Math.min((this.height - 20) / (float) PANEL_HEIGHT,
+				(this.width - 20) / (float) PANEL_WIDTH));
+		return Math.max(0.4F, fit * ProfileConfig.get().uiScale());
+	}
 
-   private void renderCard(GuiGraphicsExtractor context, int x, int y) {
-      context.fill(x + 2, y + 2, x + PANEL_WIDTH + 2, y + PANEL_HEIGHT + 2, this.bg(1711276032));
-      context.fill(x, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, this.bg(ProfileConfig.get().shade(0.45F, 0.11F)));
-      context.fill(x, y, x + PANEL_WIDTH, y + HEADER_HEIGHT, this.bg(ProfileConfig.get().shade(0.55F, 0.075F)));
-      this.border(context, x, y, PANEL_WIDTH, PANEL_HEIGHT, this.bg(ProfileConfig.get().shade(0.35F, 0.18F)));
-      this.text(context, Lang.get("cherryprof.rating.title"), x + 16, y + 11, 1.0F, LABEL_COLOR);
-      String brand = Lang.get("cherryprof.profile.brand");
-      this.text(context, brand, x + 504 - this.scaledWidth(brand, 1.0F), y + 11, 1.0F, this.accent());
-      context.fill(x + 16, y + 28, x + 504, y + 29, this.bg(ProfileConfig.get().shade(0.4F, 0.11F)));
-   }
+	@Override
+	public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
+		long now = System.currentTimeMillis();
+		float fade = easeOutCubic(Mth.clamp((now - this.openTimeMs) / (float) WINDOW_FADE_MS, 0.0F, 1.0F));
+		this.windowAlpha = fade;
+		context.fill(0, 0, this.width, this.height, withAlpha(0x99000000, fade));
 
-   private void renderContent(GuiGraphicsExtractor context, int x, int y) {
-      long value = this.value();
-      String rank = ProfileStats.rank(this.nickname);
-      RankLadder.Position position = RankLadder.around(rank, value);
-      Identifier playerIcon = RankIcons.iconFromName(position != null ? position.icon() : RankIcons.iconName(rank));
-      int plateX = x + 260 - PLATE_SIZE / 2;
-      int plateY = y + PLATE_Y;
-      this.frame(context, plateX, plateY, PLATE_SIZE, PLATE_SIZE, 1.0F);
-      context.blit(
-         RenderPipelines.GUI_TEXTURED,
-         playerIcon,
-         x + 260 - PLAYER_ICON_SIZE / 2,
-         plateY + 4,
-         0.0F,
-         0.0F,
-         PLAYER_ICON_SIZE,
-         PLAYER_ICON_SIZE,
-         PLAYER_ICON_TEXTURE_SIZE,
-         PLAYER_ICON_TEXTURE_SIZE,
-         PLAYER_ICON_TEXTURE_SIZE,
-         PLAYER_ICON_TEXTURE_SIZE,
-         withAlpha(-1, this.windowAlpha)
-      );
-      String valueText = ProfileStats.formatNumber(value) + " PO";
-      this.centeredText(context, valueText, x + 260, y + 74, 2.0F, this.accent());
-      String summary;
-      if (position != null) {
-         summary = stepName(position.current()) + " \u00b7 " + rangeText(position.current());
-      } else if (rank != null && !rank.isBlank()) {
-         summary = Lang.get("cherryprof.rating.currentRank", rank);
-      } else {
-         summary = Lang.get("cherryprof.rating.unavailable");
-      }
+		float scale = this.uiScale();
+		int slide = Math.round((1.0F - fade) * 10.0F);
+		this.panelScale = scale;
+		this.panelX = (this.width - PANEL_WIDTH * scale) / 2.0F;
+		this.panelY = (this.height - PANEL_HEIGHT * scale) / 2.0F + slide;
 
-      this.centeredText(context, this.fit(summary, 420, 1.0F), x + 260, y + 95, 1.0F, LABEL_COLOR);
-      if (position != null) {
-         this.renderGauge(context, x, y, position);
-      }
+		context.pose().pushMatrix();
+		context.pose().translate(this.panelX, this.panelY);
+		context.pose().scale(scale, scale);
+		this.renderCard(context, 0, 0);
+		this.renderContent(context, 0, 0);
+		context.pose().popMatrix();
+	}
 
-      context.fill(x + 16, y + DIVIDER_Y, x + 504, y + DIVIDER_Y + 1, this.bg(ProfileConfig.get().shade(0.4F, 0.11F)));
-      this.renderMatches(context, x, y);
-      this.renderFooter(context, x, y);
-   }
+	private void renderCard(GuiGraphicsExtractor context, int x, int y) {
+		context.fill(x + 2, y + 2, x + PANEL_WIDTH + 2, y + PANEL_HEIGHT + 2, bg(0x66000000));
+		context.fill(x, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, bg(ProfileConfig.get().shade(0.45F, 0.11F)));
+		context.fill(x, y, x + PANEL_WIDTH, y + HEADER_HEIGHT, bg(ProfileConfig.get().shade(0.55F, 0.075F)));
+		border(context, x, y, PANEL_WIDTH, PANEL_HEIGHT, bg(ProfileConfig.get().shade(0.35F, 0.18F)));
+		text(context, Lang.get("cherryprof.rating.title"), x + 16, y + 11, 1.0F, LABEL_COLOR);
+		String brand = Lang.get("cherryprof.profile.brand");
+		text(context, brand, x + PANEL_WIDTH - 16 - scaledWidth(brand, 1.0F), y + 11, 1.0F, accent());
+		context.fill(x + 16, y + HEADER_HEIGHT, x + PANEL_WIDTH - 16, y + HEADER_HEIGHT + 1,
+				bg(ProfileConfig.get().shade(0.40F, 0.11F)));
+	}
 
-   private void renderGauge(GuiGraphicsExtractor context, int x, int y, RankLadder.Position position) {
-      int left = x + BAR_LEFT;
-      int right = x + BAR_RIGHT;
-      int barY = y + BAR_Y;
-      int width = right - left;
-      this.frame(context, left, barY, width, BAR_HEIGHT, 1.0F);
-      int innerLeft = left + 2;
-      int innerRight = right - 2;
-      int innerY = barY + 2;
-      int innerHeight = BAR_HEIGHT - 4;
-      int innerWidth = innerRight - innerLeft;
-      context.fill(innerLeft, innerY, innerRight, innerY + innerHeight, this.bg(this.trackColor()));
-      int markerX = innerLeft + Math.round(innerWidth * position.fraction());
-      int filled = Math.max(0, Math.min(innerWidth, markerX - innerLeft));
-      if (filled > 0) {
-         context.fill(innerLeft, innerY, innerLeft + filled, innerY + innerHeight, withAlpha(this.accent(), this.windowAlpha * 0.42F));
-      }
+	private void renderContent(GuiGraphicsExtractor context, int x, int y) {
+		long value = value();
+		String rank = ProfileStats.rank(this.nickname);
+		RankLadder.Position position = RankLadder.around(rank, value);
+		Identifier playerIcon = RankIcons.iconFromName(position != null ? position.icon() : RankIcons.iconName(rank));
+		int plateX = x + CARD_CURRENT_X - PLATE_SIZE / 2;
+		int plateY = y + PLATE_Y;
+		frame(context, plateX, plateY, PLATE_SIZE, PLATE_SIZE, 1.0F);
+		context.blit(RenderPipelines.GUI_TEXTURED, playerIcon,
+				x + CARD_CURRENT_X - PLAYER_ICON_SIZE / 2, plateY + 4, 0.0F, 0.0F,
+				PLAYER_ICON_SIZE, PLAYER_ICON_SIZE, PLAYER_ICON_TEXTURE_SIZE, PLAYER_ICON_TEXTURE_SIZE,
+				PLAYER_ICON_TEXTURE_SIZE, PLAYER_ICON_TEXTURE_SIZE, withAlpha(0xFFFFFFFF, this.windowAlpha));
 
-      context.fill(innerLeft, innerY, innerRight, innerY + 1, withAlpha(872415231, this.windowAlpha));
-      context.fill(markerX - 2, barY - 4, markerX + 2, barY + BAR_HEIGHT + 4, withAlpha(-1728053248, this.windowAlpha));
-      context.fill(markerX - 1, barY - 5, markerX + 1, barY + BAR_HEIGHT + 5, withAlpha(this.accent(), this.windowAlpha));
-      context.fill(markerX - 4, barY - 1, markerX + 4, barY + BAR_HEIGHT + 1, withAlpha(-1728053248, this.windowAlpha));
-      context.fill(markerX - 2, barY + 1, markerX + 2, barY + BAR_HEIGHT - 1, withAlpha(this.accent(), this.windowAlpha));
-      this.renderRankCard(
-         context, x, y + NEIGHBOR_ICON_Y, CARD_LOWER_X, position.lower(), position.lower() != null ? position.lower().icon() : null, false
-      );
-      this.renderRankCard(context, x, y + NEIGHBOR_ICON_Y, CARD_CURRENT_X, position.current(), position.icon(), true);
-      this.renderRankCard(
-         context, x, y + NEIGHBOR_ICON_Y, CARD_HIGHER_X, position.higher(), position.higher() != null ? position.higher().icon() : null, false
-      );
-   }
+		String valueText = ProfileStats.formatNumber(value) + " PO";
+		centeredText(context, valueText, x + CARD_CURRENT_X, y + 74, 2.0F, accent());
+		String summary;
+		if (position != null) {
+			summary = stepName(position.current()) + " \u00b7 " + rangeText(position.current());
+		} else if (rank != null && !rank.isBlank()) {
+			summary = Lang.get("cherryprof.rating.currentRank", rank);
+		} else {
+			summary = Lang.get("cherryprof.rating.unavailable");
+		}
+		centeredText(context, fit(summary, 420, 1.0F), x + CARD_CURRENT_X, y + 95, 1.0F, LABEL_COLOR);
+		if (position != null) {
+			renderGauge(context, x, y, position);
+		}
 
-   private void renderRankCard(
-      GuiGraphicsExtractor context, int x, int iconY, int centerX, RankLadder.Step step, String iconName, boolean current
-   ) {
-      Identifier icon = RankIcons.iconFromName(iconName != null ? iconName : RankIcons.NO_RANK);
-      float iconAlpha = step != null ? 1.0F : 0.35F;
-      context.blit(
-         RenderPipelines.GUI_TEXTURED,
-         icon,
-         x + centerX - NEIGHBOR_ICON_SIZE / 2,
-         iconY,
-         0.0F,
-         0.0F,
-         NEIGHBOR_ICON_SIZE,
-         NEIGHBOR_ICON_SIZE,
-         PLAYER_ICON_TEXTURE_SIZE,
-         PLAYER_ICON_TEXTURE_SIZE,
-         PLAYER_ICON_TEXTURE_SIZE,
-         PLAYER_ICON_TEXTURE_SIZE,
-         withAlpha(-1, this.windowAlpha * iconAlpha)
-      );
-      String topLine;
-      String bottomLine;
-      if (step == null) {
-         topLine = "\u2014";
-         bottomLine = "\u2014";
-      } else if (step.to() == null) {
-         topLine = ProfileStats.formatNumber(step.from()) + "+";
-         bottomLine = Lang.get("cherryprof.rating.unlimited");
-      } else {
-         topLine = step.tier() != null ? step.tier() : "";
-         bottomLine = rangeText(step);
-      }
+		context.fill(x + 16, y + DIVIDER_Y, x + PANEL_WIDTH - 16, y + DIVIDER_Y + 1,
+				bg(ProfileConfig.get().shade(0.40F, 0.11F)));
+		renderMatches(context, x, y);
+		renderFooter(context, x, y);
+	}
 
-      int topColor = current ? this.accent() : (step != null ? TEXT_COLOR : HINT_COLOR);
-      int bottomColor = current ? this.accent() : (step != null ? LABEL_COLOR : HINT_COLOR);
-      this.centeredText(context, topLine, x + centerX, iconY + 25, 1.0F, topColor);
-      this.centeredText(context, bottomLine, x + centerX, iconY + 37, 1.0F, bottomColor);
-   }
+	private void renderGauge(GuiGraphicsExtractor context, int x, int y, RankLadder.Position position) {
+		int left = x + BAR_LEFT;
+		int right = x + BAR_RIGHT;
+		int barY = y + BAR_Y;
+		int width = right - left;
+		frame(context, left, barY, width, BAR_HEIGHT, 1.0F);
+		int innerLeft = left + 2;
+		int innerRight = right - 2;
+		int innerY = barY + 2;
+		int innerHeight = BAR_HEIGHT - 4;
+		int innerWidth = innerRight - innerLeft;
+		context.fill(innerLeft, innerY, innerRight, innerY + innerHeight, bg(trackColor()));
+		int markerX = innerLeft + Math.round(innerWidth * position.fraction());
+		int filled = Math.max(0, Math.min(innerWidth, markerX - innerLeft));
+		if (filled > 0) {
+			context.fill(innerLeft, innerY, innerLeft + filled, innerY + innerHeight,
+					withAlpha(accent(), this.windowAlpha * 0.42F));
+		}
 
-   private static String stepName(RankLadder.Step step) {
-      String family = Lang.get("cherryprof.rating.rank." + step.family());
-      return step.tier() != null ? family + " " + step.tier() : family;
-   }
+		context.fill(innerLeft, innerY, innerRight, innerY + 1, withAlpha(0x33FFFFFF, this.windowAlpha));
+		context.fill(markerX - 2, barY - 4, markerX + 2, barY + BAR_HEIGHT + 4,
+				withAlpha(0x99000000, this.windowAlpha));
+		context.fill(markerX - 1, barY - 5, markerX + 1, barY + BAR_HEIGHT + 5,
+				withAlpha(accent(), this.windowAlpha));
+		context.fill(markerX - 4, barY - 1, markerX + 4, barY + BAR_HEIGHT + 1,
+				withAlpha(0x99000000, this.windowAlpha));
+		context.fill(markerX - 2, barY + 1, markerX + 2, barY + BAR_HEIGHT - 1,
+				withAlpha(accent(), this.windowAlpha));
+		renderRankCard(context, x, y + NEIGHBOR_ICON_Y, CARD_LOWER_X, position.lower(),
+				position.lower() != null ? position.lower().icon() : null, false);
+		renderRankCard(context, x, y + NEIGHBOR_ICON_Y, CARD_CURRENT_X, position.current(),
+				position.icon(), true);
+		renderRankCard(context, x, y + NEIGHBOR_ICON_Y, CARD_HIGHER_X, position.higher(),
+				position.higher() != null ? position.higher().icon() : null, false);
+	}
 
-   private static String rangeText(RankLadder.Step step) {
-      if (step.to() == null) {
-         return ProfileStats.formatNumber(step.from()) + "+ PO";
-      } else {
-         return ProfileStats.formatNumber(step.from()) + "\u2013" + ProfileStats.formatNumber(step.to()) + " PO";
-      }
-   }
+	private void renderRankCard(GuiGraphicsExtractor context, int x, int iconY, int centerX,
+			RankLadder.Step step, String iconName, boolean current) {
+		Identifier icon = RankIcons.iconFromName(iconName != null ? iconName : RankIcons.NO_RANK);
+		float iconAlpha = step != null ? 1.0F : 0.35F;
+		context.blit(RenderPipelines.GUI_TEXTURED, icon,
+				x + centerX - NEIGHBOR_ICON_SIZE / 2, iconY, 0.0F, 0.0F,
+				NEIGHBOR_ICON_SIZE, NEIGHBOR_ICON_SIZE, PLAYER_ICON_TEXTURE_SIZE, PLAYER_ICON_TEXTURE_SIZE,
+				PLAYER_ICON_TEXTURE_SIZE, PLAYER_ICON_TEXTURE_SIZE,
+				withAlpha(0xFFFFFFFF, this.windowAlpha * iconAlpha));
+		String topLine;
+		String bottomLine;
+		if (step == null) {
+			topLine = "\u2014";
+			bottomLine = "\u2014";
+		} else if (step.to() == null) {
+			topLine = ProfileStats.formatNumber(step.from()) + "+";
+			bottomLine = Lang.get("cherryprof.rating.unlimited");
+		} else {
+			topLine = step.tier() != null ? step.tier() : "";
+			bottomLine = rangeText(step);
+		}
+		int topColor = current ? accent() : (step != null ? TEXT_COLOR : HINT_COLOR);
+		int bottomColor = current ? accent() : (step != null ? LABEL_COLOR : HINT_COLOR);
+		centeredText(context, topLine, x + centerX, iconY + 25, 1.0F, topColor);
+		centeredText(context, bottomLine, x + centerX, iconY + 37, 1.0F, bottomColor);
+	}
 
-   private void renderMatches(GuiGraphicsExtractor context, int x, int y) {
-      RankedMatches.State state = RankedMatches.get(this.nickname);
-      int titleY = y + MATCHES_TITLE_Y;
-      String title = Lang.get("cherryprof.rating.matches.title");
-      this.text(context, this.fit(title, 330, 1.0F), x + 16, titleY, 1.0F, LABEL_COLOR);
-      String status;
-      int statusColor;
-      if (state.status() == RankedMatches.Status.LOADING) {
-         status = Lang.get(state.matches().isEmpty() ? "cherryprof.rating.matches.loading" : "cherryprof.rating.refreshing");
-         statusColor = this.accent();
-      } else if (state.status() == RankedMatches.Status.ERROR) {
-         status = Lang.get("cherryprof.rating.matches.error");
-         statusColor = WARN_COLOR;
-      } else {
-         status = "cm2news.xyz";
-         statusColor = HINT_COLOR;
-      }
+	private static String stepName(RankLadder.Step step) {
+		String family = Lang.get("cherryprof.rating.rank." + step.family());
+		return step.tier() != null ? family + " " + step.tier() : family;
+	}
 
-      this.text(context, status, x + MATCHES_RIGHT - this.scaledWidth(status, 1.0F), titleY, 1.0F, statusColor);
-      List<RankedMatches.Match> matches = state.matches();
-      if (matches.isEmpty()) {
-         String line;
-         int color;
-         if (state.status() == RankedMatches.Status.LOADING) {
-            line = Lang.get("cherryprof.rating.matches.loading");
-            color = HINT_COLOR;
-         } else if (state.status() == RankedMatches.Status.ERROR) {
-            line = Lang.get("cherryprof.rating.matches.error");
-            color = WARN_COLOR;
-         } else {
-            line = Lang.get("cherryprof.rating.matches.empty");
-            color = HINT_COLOR;
-         }
+	private static String rangeText(RankLadder.Step step) {
+		if (step.to() == null) {
+			return ProfileStats.formatNumber(step.from()) + "+ PO";
+		}
+		return ProfileStats.formatNumber(step.from()) + "\u2013" + ProfileStats.formatNumber(step.to()) + " PO";
+	}
 
-         this.centeredText(context, line, x + 260, y + 254, 1.0F, color);
-         if (state.status() == RankedMatches.Status.ERROR) {
-            this.centeredText(context, Lang.get("cherryprof.rating.refresh"), x + 260, y + 268, 1.0F, HINT_COLOR);
-         }
+	private void renderMatches(GuiGraphicsExtractor context, int x, int y) {
+		RankedMatches.State state = RankedMatches.get(this.nickname);
+		int titleY = y + MATCHES_TITLE_Y;
+		String title = Lang.get("cherryprof.rating.matches.title");
+		text(context, fit(title, 330, 1.0F), x + MATCHES_LEFT, titleY, 1.0F, LABEL_COLOR);
+		String status;
+		int statusColor;
+		if (state.status() == RankedMatches.Status.LOADING) {
+			status = Lang.get(state.matches().isEmpty() ? "cherryprof.rating.matches.loading"
+					: "cherryprof.rating.refreshing");
+			statusColor = accent();
+		} else if (state.status() == RankedMatches.Status.ERROR) {
+			status = Lang.get("cherryprof.rating.matches.error");
+			statusColor = WARN_COLOR;
+		} else {
+			status = "cm2news.xyz";
+			statusColor = HINT_COLOR;
+		}
+		text(context, status, x + MATCHES_RIGHT - scaledWidth(status, 1.0F), titleY, 1.0F, statusColor);
 
-         return;
-      }
+		List<RankedMatches.Match> matches = state.matches();
+		if (matches.isEmpty()) {
+			String line;
+			int color;
+			if (state.status() == RankedMatches.Status.LOADING) {
+				line = Lang.get("cherryprof.rating.matches.loading");
+				color = HINT_COLOR;
+			} else if (state.status() == RankedMatches.Status.ERROR) {
+				line = Lang.get("cherryprof.rating.matches.error");
+				color = WARN_COLOR;
+			} else {
+				line = Lang.get("cherryprof.rating.matches.empty");
+				color = HINT_COLOR;
+			}
+			centeredText(context, line, x + PANEL_WIDTH / 2, y + 254, 1.0F, color);
+			if (state.status() == RankedMatches.Status.ERROR) {
+				centeredText(context, Lang.get("cherryprof.rating.refresh"), x + PANEL_WIDTH / 2,
+						y + 268, 1.0F, HINT_COLOR);
+			}
+			return;
+		}
 
-      int headerY = y + MATCHES_HEADER_Y;
-      this.text(context, Lang.get("cherryprof.rating.matches.result"), x + COL_RESULT, headerY, 1.0F, HINT_COLOR);
-      this.text(context, Lang.get("cherryprof.rating.matches.map"), x + COL_MAP, headerY, 1.0F, HINT_COLOR);
-      this.text(context, Lang.get("cherryprof.rating.matches.score"), x + COL_SCORE, headerY, 1.0F, HINT_COLOR);
-      this.text(context, Lang.get("cherryprof.rating.matches.kda"), x + COL_KDA, headerY, 1.0F, HINT_COLOR);
-      String dateHeader = Lang.get("cherryprof.rating.matches.date");
-      this.text(context, dateHeader, x + COL_DATE_RIGHT - this.scaledWidth(dateHeader, 1.0F), headerY, 1.0F, HINT_COLOR);
-      int rowY = y + MATCHES_ROW_Y;
-      int count = Math.min(5, matches.size());
+		int headerY = y + MATCHES_HEADER_Y;
+		text(context, Lang.get("cherryprof.rating.matches.result"), x + COL_RESULT, headerY, 1.0F, HINT_COLOR);
+		text(context, Lang.get("cherryprof.rating.matches.map"), x + COL_MAP, headerY, 1.0F, HINT_COLOR);
+		text(context, Lang.get("cherryprof.rating.matches.score"), x + COL_SCORE, headerY, 1.0F, HINT_COLOR);
+		text(context, Lang.get("cherryprof.rating.matches.kda"), x + COL_KDA, headerY, 1.0F, HINT_COLOR);
+		String dateHeader = Lang.get("cherryprof.rating.matches.date");
+		text(context, dateHeader, x + COL_DATE_RIGHT - scaledWidth(dateHeader, 1.0F), headerY, 1.0F, HINT_COLOR);
+		int rowY = y + MATCHES_ROW_Y;
+		int count = Math.min(5, matches.size());
+		for (int i = 0; i < count; i++) {
+			RankedMatches.Match match = matches.get(i);
+			frame(context, x + MATCHES_LEFT, rowY, MATCHES_WIDTH, MATCH_ROW_HEIGHT, 0.7F);
+			int textY = rowY + 5;
+			String resultText;
+			int resultColor;
+			if (!match.finished()) {
+				resultText = Lang.get("cherryprof.rating.matches.live");
+				resultColor = accent();
+			} else if (Boolean.TRUE.equals(match.won())) {
+				resultText = Lang.get("cherryprof.rating.matches.win");
+				resultColor = WIN_COLOR;
+			} else if (Boolean.FALSE.equals(match.won())) {
+				resultText = Lang.get("cherryprof.rating.matches.loss");
+				resultColor = LOSS_COLOR;
+			} else if (match.hasResult() && match.scoreTeam1() != null
+					&& match.scoreTeam1().equals(match.scoreTeam2())) {
+				resultText = Lang.get("cherryprof.rating.matches.draw");
+				resultColor = LABEL_COLOR;
+			} else {
+				resultText = "\u2014";
+				resultColor = HINT_COLOR;
+			}
+			text(context, fit(resultText, 62, 1.0F), x + COL_RESULT, textY, 1.0F, resultColor);
+			text(context, fit(match.map(), 100, 1.0F), x + COL_MAP, textY, 1.0F, TEXT_COLOR);
+			String scoreText = match.hasResult() && match.scoreTeam1() != null && match.scoreTeam2() != null
+					? match.scoreTeam1() + ":" + match.scoreTeam2() : "\u2014";
+			text(context, scoreText, x + COL_SCORE, textY, 1.0F, TEXT_COLOR);
+			String kdaText = match.kills() + "/" + match.deaths() + "/" + match.assists();
+			text(context, kdaText, x + COL_KDA, textY, 1.0F, LABEL_COLOR);
+			String dateText = match.date() != null && !match.date().isBlank() ? match.date() : "\u2014";
+			text(context, dateText, x + COL_DATE_RIGHT - scaledWidth(dateText, 1.0F), textY, 1.0F, LABEL_COLOR);
+			rowY += MATCH_ROW_PITCH;
+		}
+	}
 
-      for (int i = 0; i < count; i++) {
-         RankedMatches.Match match = matches.get(i);
-         this.frame(context, x + MATCHES_LEFT, rowY, MATCHES_WIDTH, MATCH_ROW_HEIGHT, 0.7F);
-         int textY = rowY + 5;
-         String resultText;
-         int resultColor;
-         if (!match.finished()) {
-            resultText = Lang.get("cherryprof.rating.matches.live");
-            resultColor = this.accent();
-         } else if (Boolean.TRUE.equals(match.won())) {
-            resultText = Lang.get("cherryprof.rating.matches.win");
-            resultColor = WIN_COLOR;
-         } else if (Boolean.FALSE.equals(match.won())) {
-            resultText = Lang.get("cherryprof.rating.matches.loss");
-            resultColor = LOSS_COLOR;
-         } else if (match.hasResult() && match.scoreTeam1() != null && match.scoreTeam1().equals(match.scoreTeam2())) {
-            resultText = Lang.get("cherryprof.rating.matches.draw");
-            resultColor = LABEL_COLOR;
-         } else {
-            resultText = "\u2014";
-            resultColor = HINT_COLOR;
-         }
+	private void renderFooter(GuiGraphicsExtractor context, int x, int y) {
+		context.fill(x + 16, y + FOOTER_DIVIDER_Y, x + PANEL_WIDTH - 16, y + FOOTER_DIVIDER_Y + 1,
+				bg(ProfileConfig.get().shade(0.40F, 0.11F)));
+		String left = Lang.get("cherryprof.rating.refresh");
+		text(context, left, x + 16, y + FOOTER_Y, 1.0F, HINT_COLOR);
+		String right = Lang.get("cherryprof.common.back");
+		text(context, right, x + PANEL_WIDTH - 16 - scaledWidth(right, 1.0F), y + FOOTER_Y, 1.0F, HINT_COLOR);
+	}
 
-         this.text(context, this.fit(resultText, 62, 1.0F), x + COL_RESULT, textY, 1.0F, resultColor);
-         this.text(context, this.fit(match.map(), 100, 1.0F), x + COL_MAP, textY, 1.0F, TEXT_COLOR);
-         String scoreText = match.hasResult() && match.scoreTeam1() != null && match.scoreTeam2() != null ? match.scoreTeam1() + ":" + match.scoreTeam2() : "\u2014";
-         this.text(context, scoreText, x + COL_SCORE, textY, 1.0F, TEXT_COLOR);
-         String kdaText = match.kills() + "/" + match.deaths() + "/" + match.assists();
-         this.text(context, kdaText, x + COL_KDA, textY, 1.0F, LABEL_COLOR);
-         String dateText = match.date() != null && !match.date().isBlank() ? match.date() : "\u2014";
-         this.text(context, dateText, x + COL_DATE_RIGHT - this.scaledWidth(dateText, 1.0F), textY, 1.0F, LABEL_COLOR);
-         rowY += MATCH_ROW_PITCH;
-      }
-   }
+	private long value() {
+		Long points = ProfileStats.points(this.nickname);
+		return points != null ? points : this.siteMmr;
+	}
 
-   private void renderFooter(GuiGraphicsExtractor context, int x, int y) {
-      context.fill(x + 16, y + FOOTER_DIVIDER_Y, x + 504, y + FOOTER_DIVIDER_Y + 1, this.bg(ProfileConfig.get().shade(0.4F, 0.11F)));
-      String left = Lang.get("cherryprof.rating.refresh");
-      this.text(context, left, x + 16, y + FOOTER_Y, 1.0F, HINT_COLOR);
-      String right = Lang.get("cherryprof.common.back");
-      this.text(context, right, x + 504 - this.scaledWidth(right, 1.0F), y + FOOTER_Y, 1.0F, HINT_COLOR);
-   }
+	private int accent() {
+		return ProfileConfig.get().accent();
+	}
 
-   private long value() {
-      Long points = ProfileStats.points(this.nickname);
-      return points != null ? points : this.siteMmr;
-   }
+	private int trackColor() {
+		return ProfileConfig.get().shade(0.35F, 0.2F);
+	}
 
-   private int accent() {
-      return ProfileConfig.get().accent();
-   }
+	private int boxBg() {
+		return ProfileConfig.get().shade(0.5F, 0.07F);
+	}
 
-   private int trackColor() {
-      return ProfileConfig.get().shade(0.35F, 0.2F);
-   }
+	private int boxBorder() {
+		return ProfileConfig.get().shade(0.3F, 0.2F);
+	}
 
-   private int boxBg() {
-      return ProfileConfig.get().shade(0.5F, 0.07F);
-   }
+	private static void border(GuiGraphicsExtractor context, int x, int y, int width, int height, int color) {
+		context.fill(x, y, x + width, y + 1, color);
+		context.fill(x, y + height - 1, x + width, y + height, color);
+		context.fill(x, y, x + 1, y + height, color);
+		context.fill(x + width - 1, y, x + width, y + height, color);
+	}
 
-   private int boxBorder() {
-      return ProfileConfig.get().shade(0.3F, 0.2F);
-   }
+	private void frame(GuiGraphicsExtractor context, int x, int y, int width, int height, float alpha) {
+		int border = bg(withAlpha(boxBorder(), alpha));
+		int background = bg(withAlpha(boxBg(), alpha));
+		context.fill(x + 2, y + 1, x + width - 2, y + height - 1, background);
+		context.fill(x + 1, y + 2, x + width - 1, y + height - 2, background);
+		context.fill(x + 2, y, x + width - 2, y + 1, border);
+		context.fill(x + 2, y + height - 1, x + width - 2, y + height, border);
+		context.fill(x, y + 2, x + 1, y + height - 2, border);
+		context.fill(x + width - 1, y + 2, x + width, y + height - 2, border);
+		context.fill(x + 1, y + 1, x + 2, y + 2, border);
+		context.fill(x + width - 2, y + 1, x + width - 1, y + 2, border);
+		context.fill(x + 1, y + height - 2, x + 2, y + height - 1, border);
+		context.fill(x + width - 2, y + height - 2, x + width - 1, y + height - 1, border);
+	}
 
-   private void border(GuiGraphicsExtractor context, int x, int y, int width, int height, int color) {
-      context.fill(x, y, x + width, y + 1, color);
-      context.fill(x, y + height - 1, x + width, y + height, color);
-      context.fill(x, y, x + 1, y + height, color);
-      context.fill(x + width - 1, y, x + width, y + height, color);
-   }
+	private void text(GuiGraphicsExtractor context, String text, int x, int y, float scale, int color) {
+		context.pose().pushMatrix();
+		context.pose().translate(x, y);
+		context.pose().scale(scale, scale);
+		context.text(this.font, text, 0, 0, withAlpha(color, this.windowAlpha), true);
+		context.pose().popMatrix();
+	}
 
-   private void frame(GuiGraphicsExtractor context, int x, int y, int width, int height, float alpha) {
-      int border = this.bg(withAlpha(this.boxBorder(), alpha));
-      int background = this.bg(withAlpha(this.boxBg(), alpha));
-      context.fill(x + 2, y + 1, x + width - 2, y + height - 1, background);
-      context.fill(x + 1, y + 2, x + width - 1, y + height - 2, background);
-      context.fill(x + 2, y, x + width - 2, y + 1, border);
-      context.fill(x + 2, y + height - 1, x + width - 2, y + height, border);
-      context.fill(x, y + 2, x + 1, y + height - 2, border);
-      context.fill(x + width - 1, y + 2, x + width, y + height - 2, border);
-      context.fill(x + 1, y + 1, x + 2, y + 2, border);
-      context.fill(x + width - 2, y + 1, x + width - 1, y + 2, border);
-      context.fill(x + 1, y + height - 2, x + 2, y + height - 1, border);
-      context.fill(x + width - 2, y + height - 2, x + width - 1, y + height - 1, border);
-   }
+	private void centeredText(GuiGraphicsExtractor context, String text, int centerX, int y, float scale, int color) {
+		text(context, text, centerX - scaledWidth(text, scale) / 2, y, scale, color);
+	}
 
-   private void text(GuiGraphicsExtractor context, String text, int x, int y, float scale, int color) {
-      context.pose().pushMatrix();
-      context.pose().translate(x, y);
-      context.pose().scale(scale, scale);
-      context.text(this.font, text, 0, 0, withAlpha(color, this.windowAlpha), true);
-      context.pose().popMatrix();
-   }
+	private int scaledWidth(String text, float scale) {
+		return Math.round(this.font.width(text) * scale);
+	}
 
-   private void centeredText(GuiGraphicsExtractor context, String text, int centerX, int y, float scale, int color) {
-      this.text(context, text, centerX - this.scaledWidth(text, scale) / 2, y, scale, color);
-   }
+	private String fit(String text, int maxWidth, float scale) {
+		Font renderer = this.font;
+		if (renderer.width(text) * scale <= maxWidth) {
+			return text;
+		}
+		String ellipsis = "\u2026";
+		int limit = Math.round(maxWidth / scale) - renderer.width(ellipsis);
+		String cut = text;
+		while (!cut.isEmpty() && renderer.width(cut) > limit) {
+			cut = cut.substring(0, cut.length() - 1);
+		}
+		return cut + ellipsis;
+	}
 
-   private int scaledWidth(String text, float scale) {
-      Font renderer = this.font;
-      return Math.round(renderer.width(text) * scale);
-   }
+	private static float easeOutCubic(float t) {
+		float inverse = 1.0F - t;
+		return 1.0F - inverse * inverse * inverse;
+	}
 
-   private String fit(String text, int maxWidth, float scale) {
-      Font renderer = this.font;
-      if (renderer.width(text) * scale <= maxWidth) {
-         return text;
-      } else {
-         String ellipsis = "\u2026";
-         int limit = Math.round(maxWidth / scale) - renderer.width(ellipsis);
-         String cut = text;
+	private int bg(int color) {
+		return withAlpha(color, this.windowAlpha * ProfileConfig.get().opacity());
+	}
 
-         while (!cut.isEmpty() && renderer.width(cut) > limit) {
-            cut = cut.substring(0, cut.length() - 1);
-         }
+	private static int withAlpha(int color, float alpha) {
+		int value = Mth.clamp((int) (((color >>> 24) & 0xFF) * alpha), 0, 255);
+		return (value << 24) | (color & 0x00FFFFFF);
+	}
 
-         return cut + ellipsis;
-      }
-   }
+	@Override
+	public boolean keyPressed(KeyEvent input) {
+		if (input.key() == GLFW.GLFW_KEY_R || input.key() == GLFW.GLFW_KEY_F5) {
+			playClick();
+			CherryProfileClient.LOGGER.info("Статистика рейтинга {}: обновление", this.nickname);
+			ProfileStats.request(this.nickname, true);
+			RankedMatches.request(this.nickname, true);
+			return true;
+		}
+		return super.keyPressed(input);
+	}
 
-   private static float easeOutCubic(float t) {
-      float inverse = 1.0F - t;
-      return 1.0F - inverse * inverse * inverse;
-   }
+	private void playClick() {
+		if (ProfileConfig.get().sound()) {
+			Minecraft.getInstance().getSoundManager()
+					.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+		}
+	}
 
-   private int bg(int color) {
-      return withAlpha(color, this.windowAlpha * ProfileConfig.get().opacity());
-   }
-
-   private static int withAlpha(int color, float alpha) {
-      int value = Mth.clamp((int)((color >>> 24 & 0xFF) * alpha), 0, 255);
-      return value << 24 | color & 16777215;
-   }
-
-   public boolean keyPressed(KeyEvent input) {
-      if (input.key() == 82 || input.key() == 294) {
-         this.playClick();
-         CherryProfileClient.LOGGER.info("Rating stats {}: refreshing", this.nickname);
-         ProfileStats.request(this.nickname, true);
-         RankedMatches.request(this.nickname, true);
-         return true;
-      } else {
-         return super.keyPressed(input);
-      }
-   }
-
-   private void playClick() {
-      if (ProfileConfig.get().sound()) {
-         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
-      }
-   }
-
-   public void onClose() {
-      CherryProfileClient.LOGGER.info("Rating stats {}: screen closed", this.nickname);
-      ProfileStats.releaseScreen(this);
-      if (this.parent != null) {
-         Minecraft.getInstance().setScreen(this.parent);
-      } else {
-         super.onClose();
-      }
-   }
+	@Override
+	public void onClose() {
+		CherryProfileClient.LOGGER.info("Статистика рейтинга {}: окно закрыто", this.nickname);
+		ProfileStats.releaseScreen(this);
+		if (this.parent != null) {
+			Minecraft.getInstance().setScreen(this.parent);
+		} else {
+			super.onClose();
+		}
+	}
 }

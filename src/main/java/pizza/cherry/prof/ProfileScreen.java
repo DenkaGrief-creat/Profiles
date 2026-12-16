@@ -171,7 +171,7 @@ public class ProfileScreen extends Screen {
 			ProfileData cached = ProfileCache.profile(this.requestedName);
 			if (cached != null) {
 				CherryProfileClient.LOGGER.info("Профиль {}: взят из памяти", this.requestedName);
-				applyProfile(cached, true);
+				applyProfile(cached, false);
 			}
 		}
 		if (this.data == null) {
