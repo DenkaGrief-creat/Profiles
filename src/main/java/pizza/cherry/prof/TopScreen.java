@@ -1,9 +1,7 @@
 package pizza.cherry.prof;
 
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -16,15 +14,19 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 
 /**
- * Окно таблицы лидеров: первые игроки cherry.pizza по числу убийств.
+ * Окно таблицы лидеров cherry.pizza: убийства, смерти, время в игре и K/D.
  * Открывается командой {@code /top}.
  */
 public class TopScreen extends Screen {
 	private static final int PANEL_WIDTH = 340;
-	private static final int PANEL_HEIGHT = 260;
+	private static final int PANEL_HEIGHT = 286;
 	private static final int PADDING = 16;
 	private static final int HEADER_HEIGHT = 28;
-	private static final int ROW_START_Y = 42;
+	private static final int TAB_Y = 34;
+	private static final int TAB_HEIGHT = 16;
+	private static final int TAB_GAP = 4;
+	private static final int ROW_HEADER_Y = 58;
+	private static final int ROW_START_Y = 68;
 	private static final int ROW_STEP = 18;
 	private static final int TOTAL_LIMIT = 1000;
 	private static final int PAGE_SIZE = 10;
@@ -46,67 +48,50 @@ public class TopScreen extends Screen {
 	private float panelY;
 	private float panelScale = 1.0F;
 
+	private TopApi.Category category;
 	private List<TopApi.Entry> entries;
 	private String errorMessage = "";
 	private int pageIndex = 0;
-
-	private static final Set<String> PO_REQUESTED = new HashSet<>();
+	private int requestId = 0;
 
 	public TopScreen() {
-		super(Component.literal(Lang.get("cherryprof.top.title")));
+		this(TopApi.Category.KILLS);
+	}
+
+	public TopScreen(TopApi.Category category) {
+		super(Component.literal(Lang.get(category.titleKey())));
+		this.category = category;
 	}
 
 	@Override
 	protected void init() {
-		CherryProfileClient.LOGGER.info("Таблица лидеров: окно создано");
+		CherryProfileClient.LOGGER.info("Таблица лидеров: окно создано ({})", this.category.id());
 		load();
 	}
 
 	private void load() {
+		int currentRequest = ++this.requestId;
 		this.entries = null;
 		this.errorMessage = "";
-		TopApi.load(TOTAL_LIMIT,
+		TopApi.Category requestedCategory = this.category;
+		TopApi.load(requestedCategory, TOTAL_LIMIT,
 				value -> Minecraft.getInstance().execute(() -> {
-					if (Minecraft.getInstance().screen != this) {
+					if (Minecraft.getInstance().screen != this || currentRequest != this.requestId) {
 						return;
 					}
 					this.entries = value;
 					this.pageIndex = 0;
-					CherryProfileClient.LOGGER.info("Таблица лидеров загружена, строк {}", value.size());
+					CherryProfileClient.LOGGER.info("Таблица лидеров загружена ({}), строк {}",
+							requestedCategory.id(), value.size());
 				}),
 				error -> Minecraft.getInstance().execute(() -> {
-					if (Minecraft.getInstance().screen != this) {
+					if (Minecraft.getInstance().screen != this || currentRequest != this.requestId) {
 						return;
 					}
 					this.errorMessage = error;
-					CherryProfileClient.LOGGER.warn("Таблица лидеров не загружена: {}", error);
+					CherryProfileClient.LOGGER.warn("Таблица лидеров не загружена ({}): {}",
+							requestedCategory.id(), error);
 				}));
-	}
-
-	private void requestVisiblePo() {
-		if (!ProfileConfig.get().serverRating() || this.entries == null || this.entries.isEmpty()) {
-			return;
-		}
-		if (ProfileStats.hasPending()) {
-			return;
-		}
-		int startIndex = this.pageIndex * PAGE_SIZE;
-		int endIndex = Math.min(startIndex + PAGE_SIZE, this.entries.size());
-		for (int index = startIndex; index < endIndex; index++) {
-			TopApi.Entry entry = this.entries.get(index);
-			String nick = entry.nickname();
-			String key = nick.toLowerCase(Locale.ROOT);
-			if (PO_REQUESTED.contains(key)) {
-				continue;
-			}
-			Long points = ProfileStats.points(nick);
-			String rank = ProfileStats.rank(nick);
-			if (points == null && rank == null) {
-				PO_REQUESTED.add(key);
-				ProfileStats.request(nick);
-				return;
-			}
-		}
 	}
 
 	private float uiScale() {
@@ -117,9 +102,6 @@ public class TopScreen extends Screen {
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
-		if (this.entries != null) {
-			requestVisiblePo();
-		}
 		long now = System.currentTimeMillis();
 		float fade = easeOutCubic(Mth.clamp((now - this.openTimeMs) / (float) WINDOW_FADE_MS, 0.0F, 1.0F));
 		this.windowAlpha = fade;
@@ -142,21 +124,23 @@ public class TopScreen extends Screen {
 		context.fill(x, y, x + PANEL_WIDTH, y + HEADER_HEIGHT, bg(ProfileConfig.get().shade(0.55F, 0.075F)));
 		border(context, x, y, PANEL_WIDTH, PANEL_HEIGHT, bg(ProfileConfig.get().shade(0.35F, 0.18F)));
 
-		text(context, Lang.get("cherryprof.top.title"), x + PADDING, y + 11, 1.0F, LABEL_COLOR);
+		text(context, Lang.get(this.category.titleKey()), x + PADDING, y + 11, 1.0F, LABEL_COLOR);
 		String brand = Lang.get("cherryprof.profile.brand");
 		text(context, brand, x + PANEL_WIDTH - PADDING - scaledWidth(brand, 1.0F), y + 11, 1.0F, accent());
 		context.fill(x + PADDING, y + HEADER_HEIGHT, x + PANEL_WIDTH - PADDING, y + HEADER_HEIGHT + 1,
 				bg(ProfileConfig.get().shade(0.40F, 0.11F)));
 
+		renderTabs(context, x, y);
+
 		if (this.entries == null && this.errorMessage.isEmpty()) {
 			centeredText(context, Lang.get("cherryprof.compare.loading"), x + PANEL_WIDTH / 2,
 					y + PANEL_HEIGHT / 2 - 4, 1.0F, LABEL_COLOR);
 		} else if (this.entries == null) {
-			centeredText(context, Lang.get("cherryprof.profile.error.title"), x + PANEL_WIDTH / 2, y + 104,
+			centeredText(context, Lang.get("cherryprof.profile.error.title"), x + PANEL_WIDTH / 2, y + 112,
 					1.0F, WARN_COLOR);
-			centeredText(context, this.errorMessage, x + PANEL_WIDTH / 2, y + 120, 1.0F, LABEL_COLOR);
+			centeredText(context, this.errorMessage, x + PANEL_WIDTH / 2, y + 128, 1.0F, LABEL_COLOR);
 			int bx = x + PANEL_WIDTH / 2 - RETRY_WIDTH / 2;
-			int by = y + 138;
+			int by = y + 146;
 			context.fill(bx, by, bx + RETRY_WIDTH, by + RETRY_HEIGHT, bg(ProfileConfig.get().shade(0.40F, 0.16F)));
 			border(context, bx, by, RETRY_WIDTH, RETRY_HEIGHT, bg(accent()));
 			centeredText(context, Lang.get("cherryprof.profile.retry"), x + PANEL_WIDTH / 2, by + 5, 1.0F, accent());
@@ -169,7 +153,7 @@ public class TopScreen extends Screen {
 
 		String hint = Lang.get("cherryprof.common.close");
 		if (this.entries != null && !this.entries.isEmpty()) {
-			int navY = y + PANEL_HEIGHT - 20;
+			int navY = y + PANEL_HEIGHT - 32;
 			int arrowW = 18;
 			int closeX = x + PANEL_WIDTH - PADDING - scaledWidth(hint, 1.0F);
 			int rightX = closeX - arrowW - 8;
@@ -192,18 +176,36 @@ public class TopScreen extends Screen {
 		context.pose().popMatrix();
 	}
 
+	private void renderTabs(GuiGraphicsExtractor context, int x, int y) {
+		TopApi.Category[] categories = TopApi.Category.values();
+		int tabWidth = (PANEL_WIDTH - PADDING * 2 - TAB_GAP * (categories.length - 1)) / categories.length;
+		for (int i = 0; i < categories.length; i++) {
+			TopApi.Category item = categories[i];
+			int tx = x + PADDING + i * (tabWidth + TAB_GAP);
+			int ty = y + TAB_Y;
+			boolean active = item == this.category;
+			context.fill(tx, ty, tx + tabWidth, ty + TAB_HEIGHT,
+					bg(ProfileConfig.get().shade(active ? 0.42F : 0.32F, active ? 0.18F : 0.14F)));
+			border(context, tx, ty, tabWidth, TAB_HEIGHT, bg(active ? accent() : ProfileConfig.get().shade(0.35F, 0.16F)));
+			String label = fit(Lang.get(item.tabKey()), tabWidth - 8, 1.0F);
+			centeredText(context, label, tx + tabWidth / 2, ty + 4, 1.0F, active ? accent() : LABEL_COLOR);
+		}
+	}
+
 	private void renderRows(GuiGraphicsExtractor context, int x, int y) {
 		int placeX = x + PADDING;
 		int nameX = x + PADDING + 22;
-		int killsRight = x + PANEL_WIDTH - PADDING - 70;
-		int ratingRight = x + PANEL_WIDTH - PADDING;
+		int primaryRight = x + PANEL_WIDTH - PADDING;
+		int secondaryRight = primaryRight - 92;
 
-		text(context, Lang.get("cherryprof.top.place"), placeX, y + 34, 1.0F, HINT_COLOR);
-		text(context, Lang.get("cherryprof.top.player"), nameX, y + 34, 1.0F, HINT_COLOR);
-		text(context, Lang.get("cherryprof.top.kills"), killsRight - scaledWidth(Lang.get("cherryprof.top.kills"), 1.0F),
-				y + 34, 1.0F, HINT_COLOR);
-		text(context, Lang.get("cherryprof.top.rating"),
-				ratingRight - scaledWidth(Lang.get("cherryprof.top.rating"), 1.0F), y + 34, 1.0F, HINT_COLOR);
+		String primaryLabel = Lang.get(this.category.primaryLabelKey());
+		String secondaryLabel = Lang.get(this.category.secondaryLabelKey());
+		text(context, Lang.get("cherryprof.top.place"), placeX, y + ROW_HEADER_Y, 1.0F, HINT_COLOR);
+		text(context, Lang.get("cherryprof.top.player"), nameX, y + ROW_HEADER_Y, 1.0F, HINT_COLOR);
+		text(context, secondaryLabel, secondaryRight - scaledWidth(secondaryLabel, 1.0F),
+				y + ROW_HEADER_Y, 1.0F, HINT_COLOR);
+		text(context, primaryLabel, primaryRight - scaledWidth(primaryLabel, 1.0F),
+				y + ROW_HEADER_Y, 1.0F, HINT_COLOR);
 
 		int startIndex = this.pageIndex * PAGE_SIZE;
 		int rowY = y + ROW_START_Y;
@@ -215,13 +217,30 @@ public class TopScreen extends Screen {
 			TopApi.Entry entry = this.entries.get(index);
 			int placeColor = index < 3 ? accent() : LABEL_COLOR;
 			text(context, "#" + (index + 1), placeX, rowY, 1.0F, placeColor);
-			text(context, fit(entry.nickname(), 130, 1.0F), nameX, rowY, 1.0F, TEXT_COLOR);
-			String kills = formatCount(entry.kills());
-			text(context, kills, killsRight - scaledWidth(kills, 1.0F), rowY, 1.0F, TEXT_COLOR);
-			String rating = ProfileStats.displayRating(entry.nickname(), entry.mmr());
-			text(context, rating, ratingRight - scaledWidth(rating, 1.0F), rowY, 1.0F, accent());
+			text(context, fit(entry.nickname(), 110, 1.0F), nameX, rowY, 1.0F, TEXT_COLOR);
+			String secondary = secondaryText(entry);
+			text(context, secondary, secondaryRight - scaledWidth(secondary, 1.0F), rowY, 1.0F, LABEL_COLOR);
+			String primary = primaryText(entry);
+			text(context, primary, primaryRight - scaledWidth(primary, 1.0F), rowY, 1.0F, accent());
 			rowY += ROW_STEP;
 		}
+	}
+
+	private String primaryText(TopApi.Entry entry) {
+		return switch (this.category) {
+			case KILLS -> formatCount(entry.kills());
+			case DEATHS -> formatCount(entry.deaths());
+			case PLAYTIME -> formatPlaytime(entry.playtimeMinutes());
+			case KD -> formatKd(entry.kd());
+		};
+	}
+
+	private String secondaryText(TopApi.Entry entry) {
+		return switch (this.category) {
+			case KILLS -> formatPlaytime(entry.playtimeMinutes());
+			case DEATHS -> formatKd(entry.kd());
+			case PLAYTIME, KD -> formatCount(entry.kills());
+		};
 	}
 
 	@Override
@@ -229,15 +248,27 @@ public class TopScreen extends Screen {
 		double mouseX = (click.x() - this.panelX) / this.panelScale;
 		double mouseY = (click.y() - this.panelY) / this.panelScale;
 
+		if (click.button() == 0) {
+			TopApi.Category[] categories = TopApi.Category.values();
+			int tabWidth = (PANEL_WIDTH - PADDING * 2 - TAB_GAP * (categories.length - 1)) / categories.length;
+			for (int i = 0; i < categories.length; i++) {
+				int tx = PADDING + i * (tabWidth + TAB_GAP);
+				if (inside(mouseX, mouseY, tx, TAB_Y, tabWidth, TAB_HEIGHT)) {
+					selectCategory(categories[i]);
+					return true;
+				}
+			}
+		}
+
 		if (click.button() == 0 && this.entries == null && !this.errorMessage.isEmpty()
-				&& inside(mouseX, mouseY, PANEL_WIDTH / 2 - RETRY_WIDTH / 2, 138, RETRY_WIDTH, RETRY_HEIGHT)) {
+				&& inside(mouseX, mouseY, PANEL_WIDTH / 2 - RETRY_WIDTH / 2, 146, RETRY_WIDTH, RETRY_HEIGHT)) {
 			playClick();
 			CherryProfileClient.LOGGER.info("Таблица лидеров: повторная загрузка");
 			load();
 			return true;
 		}
 		if (click.button() == 0 && this.entries != null && !this.entries.isEmpty()) {
-			int navY = PANEL_HEIGHT - 20;
+			int navY = PANEL_HEIGHT - 32;
 			int arrowW = 18;
 			String hint = Lang.get("cherryprof.common.close");
 			int closeX = PANEL_WIDTH - PADDING - scaledWidth(hint, 1.0F);
@@ -258,6 +289,16 @@ public class TopScreen extends Screen {
 		return super.mouseClicked(click, doubled);
 	}
 
+	private void selectCategory(TopApi.Category next) {
+		if (next == this.category) {
+			return;
+		}
+		playClick();
+		this.category = next;
+		CherryProfileClient.LOGGER.info("Таблица лидеров: выбран топ {}", next.id());
+		load();
+	}
+
 	private void playClick() {
 		if (!ProfileConfig.get().sound()) {
 			return;
@@ -272,6 +313,14 @@ public class TopScreen extends Screen {
 
 	private static String formatCount(long value) {
 		return String.format(Locale.ROOT, "%,d", value).replace(',', ' ');
+	}
+
+	private static String formatPlaytime(long minutes) {
+		return String.format(Locale.ROOT, "%.1f ч", minutes / 60.0);
+	}
+
+	private static String formatKd(double kd) {
+		return String.format(Locale.ROOT, "%.2f", kd);
 	}
 
 	private int accent() {

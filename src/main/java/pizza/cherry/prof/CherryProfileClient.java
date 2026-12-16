@@ -68,15 +68,33 @@ public final class CherryProfileClient implements ClientModInitializer {
 								})));
 	}
 
-	/** /top — таблица лидеров cherry.pizza по убийствам. */
+	/** /top [kills|deaths|playtime|kd] — таблица лидеров cherry.pizza. */
 	private static LiteralArgumentBuilder<FabricClientCommandSource> topCommand() {
 		return ClientCommands.literal("top")
-				.executes(context -> {
-					Minecraft client = Minecraft.getInstance();
-					LOGGER.info("Команда /top: получена");
-					client.execute(() -> client.setScreen(new TopScreen()));
-					return 1;
-				});
+				.executes(context -> openTop(TopApi.Category.KILLS))
+				.then(ClientCommands.argument("category", StringArgumentType.word())
+						.suggests((context, builder) -> {
+							for (TopApi.Category category : TopApi.Category.values()) {
+								builder.suggest(category.id());
+							}
+							return builder.buildFuture();
+						})
+						.executes(context -> {
+							String raw = StringArgumentType.getString(context, "category");
+							TopApi.Category category = TopApi.Category.byId(raw);
+							if (category == null) {
+								context.getSource().sendFeedback(Component.literal(Lang.get("cherryprof.command.topInvalid")));
+								return 0;
+							}
+							return openTop(category);
+						}));
+	}
+
+	private static int openTop(TopApi.Category category) {
+		Minecraft client = Minecraft.getInstance();
+		LOGGER.info("Команда /top {}: получена", category.id());
+		client.execute(() -> client.setScreen(new TopScreen(category)));
+		return 1;
 	}
 
 	private static int openProfile(FabricClientCommandSource source, String name, String nickname) {

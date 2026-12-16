@@ -1,6 +1,12 @@
 package pizza.cherry.prof;
 
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import javax.imageio.ImageIO;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -73,7 +79,7 @@ public class ProfileScreen extends Screen {
 	private static final int COMPARE_WIDTH = 104;
 	private static final int COMPARE_HEIGHT = 16;
 	private static final int COMPARE_X = (LEFT_WIDTH - COMPARE_WIDTH) / 2;
-	private static final int COMPARE_Y = 192;
+	private static final int COMPARE_Y = 198;
 	private static final long COPIED_HINT_MS = 1800L;
 
 	// Кнопка «Копировать строку профиля» рядом с шестерёнкой.
@@ -123,6 +129,16 @@ public class ProfileScreen extends Screen {
 	private Identifier avatarId;
 	private int avatarWidth;
 	private int avatarHeight;
+
+	private Identifier backgroundId;
+	private int backgroundWidth;
+	private int backgroundHeight;
+	private boolean backgroundRequested;
+
+	private Identifier frameId;
+	private int frameWidth;
+	private int frameHeight;
+	private boolean frameRequested;
 
 	private long copiedUntil;
 	private String copiedNick = "";
@@ -204,8 +220,7 @@ public class ProfileScreen extends Screen {
 		if (!force) {
 			Optional<PlayerExtra> cached = ProfileCache.extra(this.requestedName);
 			if (cached != null) {
-				this.extra = cached.orElse(null);
-				this.extraLoaded = true;
+				applyExtra(cached.orElse(null));
 			}
 		}
 		if (this.extraLoaded) {
@@ -218,8 +233,7 @@ public class ProfileScreen extends Screen {
 					if (Minecraft.getInstance().screen != this) {
 						return;
 					}
-					this.extra = value;
-					this.extraLoaded = true;
+					applyExtra(value);
 					if (value == null) {
 						CherryProfileClient.LOGGER.info("Профиль {}: на cm2news профиля нет, клан и страна не показаны",
 								this.requestedName);
@@ -230,6 +244,181 @@ public class ProfileScreen extends Screen {
 				}),
 				error -> CherryProfileClient.LOGGER.warn("Профиль {}: cm2news не ответил — {}",
 						this.requestedName, error));
+	}
+
+	private void applyExtra(PlayerExtra value) {
+		this.extra = value;
+		this.extraLoaded = true;
+		if (value == null) {
+			return;
+		}
+		if (value.hasBackground()) {
+			requestBackground(value.hasBackgroundPoster() ? value.backgroundPosterUrl() : value.backgroundUrl());
+		}
+		if (value.hasFrame()) {
+			requestFrame(value.avatarFrameUrl());
+		}
+	}
+
+	private void requestBackground(String url) {
+		if (this.backgroundRequested || url == null) {
+			return;
+		}
+		byte[] cached = ProfileCache.avatar(url);
+		if (cached != null) {
+			applyBackground(cached, url);
+			return;
+		}
+		this.backgroundRequested = true;
+		ProfileApi.loadImage(url,
+				bytes -> Minecraft.getInstance().execute(() -> {
+					ProfileCache.putAvatar(url, bytes);
+					applyBackground(bytes, url);
+				}),
+				error -> CherryProfileClient.LOGGER.warn("Профиль {}: фон не загружен — {}",
+						this.requestedName, error));
+	}
+
+	private void applyBackground(byte[] bytes, String url) {
+		try {
+			NativeImage image = readImage(bytes, url);
+			if (image == null || image.getWidth() <= 0 || image.getHeight() <= 0) {
+				if (image != null) image.close();
+				return;
+			}
+			if (this.backgroundId != null) {
+				Minecraft.getInstance().getTextureManager().release(this.backgroundId);
+				this.backgroundId = null;
+			}
+			Identifier id = Identifier.fromNamespaceAndPath(CherryProfileClient.MOD_ID, "background/" + TEXTURE_COUNTER.incrementAndGet());
+			Minecraft.getInstance().getTextureManager()
+					.register(id, new DynamicTexture(() -> "cherryprof-background", image));
+			this.backgroundWidth = image.getWidth();
+			this.backgroundHeight = image.getHeight();
+			this.backgroundId = id;
+		} catch (Exception e) {
+			CherryProfileClient.LOGGER.warn("Не удалось подготовить фон профиля", e);
+		}
+	}
+
+	private void requestFrame(String url) {
+		if (this.frameRequested || url == null) {
+			return;
+		}
+		byte[] cached = ProfileCache.avatar(url);
+		if (cached != null) {
+			applyFrame(cached, url);
+			return;
+		}
+		this.frameRequested = true;
+		ProfileApi.loadImage(url,
+				bytes -> Minecraft.getInstance().execute(() -> {
+					ProfileCache.putAvatar(url, bytes);
+					applyFrame(bytes, url);
+				}),
+				error -> CherryProfileClient.LOGGER.warn("Профиль {}: рамка не загружена — {}",
+						this.requestedName, error));
+	}
+
+	private void applyFrame(byte[] bytes, String url) {
+		try {
+			NativeImage image = readImage(bytes, url);
+			if (image == null || image.getWidth() <= 0 || image.getHeight() <= 0) {
+				if (image != null) image.close();
+				return;
+			}
+			if (this.frameId != null) {
+				Minecraft.getInstance().getTextureManager().release(this.frameId);
+				this.frameId = null;
+			}
+			Identifier id = Identifier.fromNamespaceAndPath(CherryProfileClient.MOD_ID, "frame/" + TEXTURE_COUNTER.incrementAndGet());
+			Minecraft.getInstance().getTextureManager()
+					.register(id, new DynamicTexture(() -> "cherryprof-frame", image));
+			this.frameWidth = image.getWidth();
+			this.frameHeight = image.getHeight();
+			this.frameId = id;
+		} catch (Exception e) {
+			CherryProfileClient.LOGGER.warn("Не удалось подготовить рамку профиля", e);
+		}
+	}
+
+	/** Извлекает первый кадр видео через ffmpeg, если он установлен на ПК. */
+	private byte[] extractFrameWithFfmpeg(byte[] bytes, String url) {
+		java.nio.file.Path input = null;
+		java.nio.file.Path output = null;
+		try {
+			String ext = extension(url);
+			input = Files.createTempFile("cherryprof-video-", ext);
+			Files.write(input, bytes);
+			output = Files.createTempFile("cherryprof-frame-", ".png");
+			Files.deleteIfExists(output);
+
+			ProcessBuilder pb = new ProcessBuilder("ffmpeg", "-y", "-i", input.toString(),
+					"-frames:v", "1", "-q:v", "2", output.toString());
+			pb.redirectErrorStream(true);
+			Process process = pb.start();
+			boolean finished = process.waitFor(30, java.util.concurrent.TimeUnit.SECONDS);
+			if (!finished) {
+				process.destroyForcibly();
+				return null;
+			}
+			if (process.exitValue() != 0 || !Files.exists(output) || Files.size(output) == 0) {
+				return null;
+			}
+			return Files.readAllBytes(output);
+		} catch (Exception e) {
+			CherryProfileClient.LOGGER.warn("Не удалось извлечь кадр через ffmpeg: {}", e.toString());
+			return null;
+		} finally {
+			try {
+				if (input != null) Files.deleteIfExists(input);
+			} catch (Exception ignored) {
+			}
+			try {
+				if (output != null) Files.deleteIfExists(output);
+			} catch (Exception ignored) {
+			}
+		}
+	}
+
+	private String extension(String url) {
+		if (url == null) {
+			return ".bin";
+		}
+		String path = url;
+		int q = path.indexOf('?');
+		if (q >= 0) {
+			path = path.substring(0, q);
+		}
+		int dot = path.lastIndexOf('.');
+		if (dot < 0 || dot < path.lastIndexOf('/')) {
+			return ".bin";
+		}
+		String ext = path.substring(dot);
+		if (ext.length() > 6) {
+			return ".bin";
+		}
+		return ext;
+	}
+
+	/** Читает PNG/JPEG, а для GIF берёт первый кадр через ImageIO. */
+	private NativeImage readImage(byte[] bytes, String url) throws Exception {
+		try {
+			return NativeImage.read(new ByteArrayInputStream(bytes));
+		} catch (Exception first) {
+			BufferedImage buffered = ImageIO.read(new ByteArrayInputStream(bytes));
+			if (buffered != null) {
+				ByteArrayOutputStream out = new ByteArrayOutputStream();
+				ImageIO.write(buffered, "png", out);
+				return NativeImage.read(new ByteArrayInputStream(out.toByteArray()));
+			}
+			// Видео: пробуем извлечь первый кадр через ffmpeg, если он установлен.
+			byte[] png = extractFrameWithFfmpeg(bytes, url);
+			if (png != null) {
+				return NativeImage.read(new ByteArrayInputStream(png));
+			}
+			throw first;
+		}
 	}
 
 	private void requestAvatar(String url) {
@@ -262,8 +451,9 @@ public class ProfileScreen extends Screen {
 	}
 
 	private void applyAvatar(byte[] bytes) {
+		// url не нужен: аватар всегда PNG с Gravatar.
 		try {
-			NativeImage image = NativeImage.read(new ByteArrayInputStream(bytes));
+			NativeImage image = readImage(bytes, null);
 			if (image == null) {
 				CherryProfileClient.LOGGER.warn("Профиль {}: сайт вернул файл, который не читается как PNG",
 						this.requestedName);
@@ -348,8 +538,26 @@ public class ProfileScreen extends Screen {
 	private void renderCard(GuiGraphicsExtractor context, int x, int y) {
 		// Тень, фон и рамка карточки.
 		context.fill(x + 2, y + 2, x + PANEL_WIDTH + 2, y + PANEL_HEIGHT + 2, bg(0x66000000));
-		context.fill(x, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, bg(bgRight()));
-		context.fill(x, y, x + LEFT_WIDTH, y + PANEL_HEIGHT, bg(bgLeft()));
+		if (this.backgroundId != null && this.backgroundWidth > 0 && this.backgroundHeight > 0) {
+			context.blit(RenderPipelines.GUI_TEXTURED, this.backgroundId, x, y, 0.0F, 0.0F,
+					PANEL_WIDTH, PANEL_HEIGHT, this.backgroundWidth, this.backgroundHeight,
+					this.backgroundWidth, this.backgroundHeight, 0xFFFFFFFF);
+			// Затемнение (dim).
+			int dim = this.extra != null && this.extra.backgroundDim() != null ? this.extra.backgroundDim() : 35;
+			context.fill(x, y, x + PANEL_WIDTH, y + PANEL_HEIGHT,
+					withAlpha(0xFF000000, (dim / 100.0F) * this.windowAlpha));
+			// Стеклянный слой (glass).
+			boolean glass = this.extra == null || this.extra.backgroundGlass() == null || this.extra.backgroundGlass();
+			if (glass) {
+				int opacity = this.extra != null && this.extra.backgroundGlassOpacity() != null
+						? this.extra.backgroundGlassOpacity() : 45;
+				context.fill(x, y, x + PANEL_WIDTH, y + PANEL_HEIGHT,
+						withAlpha(0xFF101820, (opacity / 100.0F) * this.windowAlpha));
+			}
+		} else {
+			context.fill(x, y, x + PANEL_WIDTH, y + PANEL_HEIGHT, bg(bgRight()));
+			context.fill(x, y, x + LEFT_WIDTH, y + PANEL_HEIGHT, bg(bgLeft()));
+		}
 
 		context.fill(x, y, x + PANEL_WIDTH, y + 1, bg(borderColor()));
 		context.fill(x, y + PANEL_HEIGHT - 1, x + PANEL_WIDTH, y + PANEL_HEIGHT, bg(borderColor()));
@@ -360,7 +568,8 @@ public class ProfileScreen extends Screen {
 		// Верхняя строка правой колонки.
 		text(context, Lang.get("cherryprof.profile.header"), x + CONTENT_LEFT, y + 12, 1.0F, LABEL_COLOR);
 		String brand = Lang.get("cherryprof.profile.brand");
-		text(context, brand, x + CONTENT_RIGHT - 22 - scaledWidth(brand, 1.0F), y + 12, 1.0F, accent());
+		// Бренд не должен наезжать на кнопку копирования: оставляем зазор слева от неё.
+		text(context, brand, x + COPY_OFFSET_X - 6 - scaledWidth(brand, 1.0F), y + 12, 1.0F, accent());
 		context.fill(x + CONTENT_LEFT, y + 26, x + CONTENT_RIGHT, y + 27, bg(dividerColor()));
 	}
 
@@ -395,7 +604,7 @@ public class ProfileScreen extends Screen {
 		renderCompareButton(context, x, y, Math.round(mouseX), Math.round(mouseY), contentAlpha(now, 5));
 		renderUpdated(context, x, y, now);
 		if (now < this.copiedUntil) {
-			centeredText(context, Lang.get("cherryprof.profile.copied"), x + LEFT_WIDTH / 2, y + 214, 1.0F,
+			centeredText(context, Lang.get("cherryprof.profile.copied"), x + LEFT_WIDTH / 2, y + 217, 1.0F,
 					GOOD_COLOR, this.windowAlpha);
 		}
 		renderTooltip(context, x, y, mouseX, mouseY);
@@ -422,6 +631,16 @@ public class ProfileScreen extends Screen {
 			String name = this.data == null ? "?" : this.data.bottomName();
 			String letter = name == null || name.isBlank() ? "?" : name.substring(0, 1).toUpperCase(Locale.ROOT);
 			centeredText(context, letter, boxX + AVATAR_SIZE / 2, boxY + AVATAR_SIZE / 2 - 14, 4.0F, accent(), alpha);
+		}
+
+		// Рамка аватара поверх фото (если есть).
+		if (this.frameId != null && this.frameWidth > 0 && this.frameHeight > 0) {
+			int frameSize = AVATAR_SIZE + 8;
+			int fx = boxX - 4;
+			int fy = boxY - 4;
+			context.blit(RenderPipelines.GUI_TEXTURED, this.frameId, fx, fy, 0.0F, 0.0F,
+					frameSize, frameSize, this.frameWidth, this.frameHeight,
+					this.frameWidth, this.frameHeight, withAlpha(0xFFFFFFFF, alpha));
 		}
 	}
 
@@ -1114,6 +1333,16 @@ public class ProfileScreen extends Screen {
 		this.extra = null;
 		this.extraLoaded = false;
 		this.avatarRequested = false;
+		this.backgroundRequested = false;
+		this.frameRequested = false;
+		if (this.backgroundId != null) {
+			Minecraft.getInstance().getTextureManager().release(this.backgroundId);
+			this.backgroundId = null;
+		}
+		if (this.frameId != null) {
+			Minecraft.getInstance().getTextureManager().release(this.frameId);
+			this.frameId = null;
+		}
 		this.errorMessage = "";
 		this.state = State.LOADING;
 		this.readyTimeMs = -1L;
@@ -1140,6 +1369,14 @@ public class ProfileScreen extends Screen {
 		if (this.avatarId != null) {
 			Minecraft.getInstance().getTextureManager().release(this.avatarId);
 			this.avatarId = null;
+		}
+		if (this.backgroundId != null) {
+			Minecraft.getInstance().getTextureManager().release(this.backgroundId);
+			this.backgroundId = null;
+		}
+		if (this.frameId != null) {
+			Minecraft.getInstance().getTextureManager().release(this.frameId);
+			this.frameId = null;
 		}
 		super.onClose();
 	}

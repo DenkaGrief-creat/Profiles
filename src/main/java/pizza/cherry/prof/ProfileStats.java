@@ -21,7 +21,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.dialog.DialogScreen;
@@ -938,7 +937,7 @@ public final class ProfileStats {
 
 	/** Файл с последними ответами /stats: переживают перезапуск игры. */
 	private static Path diskPath() {
-		return FabricLoader.getInstance().getConfigDir().resolve("cherryprof-stats.json");
+		return ProfileStore.resolve("stats.json");
 	}
 
 	private static void loadDisk() {
