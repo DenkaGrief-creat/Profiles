@@ -14,6 +14,7 @@ public record PlayerExtra(
 		String role,
 		String avatarFrameUrl,
 		String backgroundUrl,
+		String backgroundPosterUrl,
 		String backgroundKind,
 		Integer backgroundDim,
 		Boolean backgroundGlass,
@@ -50,5 +51,9 @@ public record PlayerExtra(
 
 	public boolean hasBackground() {
 		return backgroundUrl != null && !backgroundUrl.isBlank();
+	}
+
+	public boolean hasBackgroundPoster() {
+		return backgroundPosterUrl != null && !backgroundPosterUrl.isBlank();
 	}
 }

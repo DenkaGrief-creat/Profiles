@@ -79,7 +79,7 @@ public class ProfileScreen extends Screen {
 	private static final int COMPARE_WIDTH = 104;
 	private static final int COMPARE_HEIGHT = 16;
 	private static final int COMPARE_X = (LEFT_WIDTH - COMPARE_WIDTH) / 2;
-	private static final int COMPARE_Y = 192;
+	private static final int COMPARE_Y = 198;
 	private static final long COPIED_HINT_MS = 1800L;
 
 	// Кнопка «Копировать строку профиля» рядом с шестерёнкой.
@@ -253,7 +253,7 @@ public class ProfileScreen extends Screen {
 			return;
 		}
 		if (value.hasBackground()) {
-			requestBackground(value.backgroundUrl());
+			requestBackground(value.hasBackgroundPoster() ? value.backgroundPosterUrl() : value.backgroundUrl());
 		}
 		if (value.hasFrame()) {
 			requestFrame(value.avatarFrameUrl());
@@ -568,7 +568,8 @@ public class ProfileScreen extends Screen {
 		// Верхняя строка правой колонки.
 		text(context, Lang.get("cherryprof.profile.header"), x + CONTENT_LEFT, y + 12, 1.0F, LABEL_COLOR);
 		String brand = Lang.get("cherryprof.profile.brand");
-		text(context, brand, x + CONTENT_RIGHT - 22 - scaledWidth(brand, 1.0F), y + 12, 1.0F, accent());
+		// Бренд не должен наезжать на кнопку копирования: оставляем зазор слева от неё.
+		text(context, brand, x + COPY_OFFSET_X - 6 - scaledWidth(brand, 1.0F), y + 12, 1.0F, accent());
 		context.fill(x + CONTENT_LEFT, y + 26, x + CONTENT_RIGHT, y + 27, bg(dividerColor()));
 	}
 
@@ -603,7 +604,7 @@ public class ProfileScreen extends Screen {
 		renderCompareButton(context, x, y, Math.round(mouseX), Math.round(mouseY), contentAlpha(now, 5));
 		renderUpdated(context, x, y, now);
 		if (now < this.copiedUntil) {
-			centeredText(context, Lang.get("cherryprof.profile.copied"), x + LEFT_WIDTH / 2, y + 214, 1.0F,
+			centeredText(context, Lang.get("cherryprof.profile.copied"), x + LEFT_WIDTH / 2, y + 217, 1.0F,
 					GOOD_COLOR, this.windowAlpha);
 		}
 		renderTooltip(context, x, y, mouseX, mouseY);

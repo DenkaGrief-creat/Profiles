@@ -102,6 +102,7 @@ public final class Cm2Api {
 
 		// Фон карточки.
 		String backgroundUrl = null;
+		String backgroundPosterUrl = null;
 		String backgroundKind = null;
 		Integer backgroundDim = null;
 		Boolean backgroundGlass = null;
@@ -111,6 +112,7 @@ public final class Cm2Api {
 		if (bgElement != null && bgElement.isJsonObject()) {
 			JsonObject bg = bgElement.getAsJsonObject();
 			backgroundUrl = absoluteUrl(optString(bg, "source", null));
+			backgroundPosterUrl = absoluteUrl(optString(bg, "poster", null));
 			backgroundKind = optString(bg, "kind", null);
 			if (bg.has("dim") && !bg.get("dim").isJsonNull()) {
 				backgroundDim = bg.get("dim").getAsInt();
@@ -140,7 +142,7 @@ public final class Cm2Api {
 
 		return new PlayerExtra(clanName, optString(info, "clan_role", null),
 				country, optString(info, "role", null),
-				frameUrl, backgroundUrl, backgroundKind, backgroundDim,
+				frameUrl, backgroundUrl, backgroundPosterUrl, backgroundKind, backgroundDim,
 				backgroundGlass, backgroundGlassBlur, backgroundGlassOpacity);
 	}
 

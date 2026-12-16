@@ -34,7 +34,7 @@ MIXINS = [
 # кроме FabricLoader, который называется одинаково.
 SHARED = [
     "ProfileData.java", "ProfileApi.java", "ProfileCache.java", "ProfileConfig.java",
-    "RankLadder.java", "TopApi.java", "Cm2Api.java", "PlayerExtra.java",
+    "ProfileStore.java", "RankLadder.java", "TopApi.java", "Cm2Api.java", "PlayerExtra.java",
 ]
 
 # Эти файлы рисуют или регистрируют команды, поэтому имена классов различаются.
