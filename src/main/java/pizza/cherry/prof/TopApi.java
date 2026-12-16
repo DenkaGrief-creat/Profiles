@@ -19,7 +19,7 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 /**
- * Таблица лидеров cherry.pizza: убийства, смерти, время в игре и K/D.
+ * Таблица лидеров cherry.pizza: убийства, смерти и время в игре.
  * Колбэки приходят НЕ в главном потоке.
  */
 public final class TopApi {
@@ -71,9 +71,7 @@ public final class TopApi {
 		DEATHS("deaths", "death", "cherryprof.top.title.deaths", "cherryprof.top.tab.deaths",
 				"cherryprof.top.deaths", "cherryprof.top.kd"),
 		PLAYTIME("playtime", "playtime", "cherryprof.top.title.playtime", "cherryprof.top.tab.playtime",
-				"cherryprof.top.playtime", "cherryprof.top.kills"),
-		KD("kd", "kill", "cherryprof.top.title.kd", "cherryprof.top.tab.kd",
-				"cherryprof.top.kd", "cherryprof.top.kills");
+				"cherryprof.top.playtime", "cherryprof.top.kills");
 
 		private final String id;
 		private final String statType;
@@ -122,7 +120,6 @@ public final class TopApi {
 				case "kills", "kill" -> KILLS;
 				case "deaths", "death" -> DEATHS;
 				case "playtime", "time" -> PLAYTIME;
-				case "kd", "k/d" -> KD;
 				default -> null;
 			};
 		}
@@ -250,25 +247,11 @@ public final class TopApi {
 				}
 			}
 			switch (category) {
-				case KILLS, KD -> kills = outerTotal;
+				case KILLS -> kills = outerTotal;
 				case DEATHS -> deaths = outerTotal;
 				case PLAYTIME -> playtime = outerTotal;
 			}
 			entries.add(new Entry(nickname, kills, deaths, mmr, playtime));
-		}
-
-		if (category == Category.KD) {
-			entries.sort((first, second) -> {
-				int result = Double.compare(second.kd(), first.kd());
-				if (result != 0) {
-					return result;
-				}
-				result = Long.compare(second.kills(), first.kills());
-				if (result != 0) {
-					return result;
-				}
-				return first.nickname().compareToIgnoreCase(second.nickname());
-			});
 		}
 
 		return entries;

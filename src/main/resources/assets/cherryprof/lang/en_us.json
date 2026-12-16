@@ -75,11 +75,9 @@
   "cherryprof.top.title.kills": "TOP BY KILLS",
   "cherryprof.top.title.deaths": "TOP BY DEATHS",
   "cherryprof.top.title.playtime": "TOP BY PLAYTIME",
-  "cherryprof.top.title.kd": "TOP BY K/D",
   "cherryprof.top.tab.kills": "KILLS",
   "cherryprof.top.tab.deaths": "DEATHS",
   "cherryprof.top.tab.playtime": "TIME",
-  "cherryprof.top.tab.kd": "K/D",
   "cherryprof.top.place": "#",
   "cherryprof.top.player": "PLAYER",
   "cherryprof.top.kills": "KILLS",
@@ -97,5 +95,5 @@
   "cherryprof.error.site": "The site returned an error: %s",
   "cherryprof.error.image": "Image is not available",
   "cherryprof.command.noPlayer": "No nickname given and no player in the world",
-  "cherryprof.command.topInvalid": "Unknown top. Use: /top kd | kills | playtime | deaths"
+  "cherryprof.command.topInvalid": "Unknown top. Use: /top kills | playtime | deaths"
 }
