@@ -68,7 +68,7 @@ public final class CherryProfileClient implements ClientModInitializer {
 								})));
 	}
 
-	/** /top [kills|deaths|playtime|kd] — таблица лидеров cherry.pizza. */
+	/** /top [kills|deaths|playtime] — таблица лидеров cherry.pizza. */
 	private static LiteralArgumentBuilder<FabricClientCommandSource> topCommand() {
 		return ClientCommandManager.literal("top")
 				.executes(context -> openTop(TopApi.Category.KILLS))

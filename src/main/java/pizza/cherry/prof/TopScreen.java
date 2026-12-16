@@ -14,7 +14,7 @@ import net.minecraft.text.Text;
 import net.minecraft.util.math.MathHelper;
 
 /**
- * Окно таблицы лидеров cherry.pizza: убийства, смерти, время в игре и K/D.
+ * Окно таблицы лидеров cherry.pizza: убийства, смерти и время в игре.
  * Открывается командой {@code /top}.
  */
 public class TopScreen extends Screen {
@@ -28,7 +28,7 @@ public class TopScreen extends Screen {
 	private static final int ROW_HEADER_Y = 58;
 	private static final int ROW_START_Y = 68;
 	private static final int ROW_STEP = 18;
-	private static final int TOTAL_LIMIT = 1000;
+	private static final int TOTAL_LIMIT = 200;
 	private static final int PAGE_SIZE = 10;
 
 	private static final int RETRY_WIDTH = 92;
@@ -231,7 +231,6 @@ public class TopScreen extends Screen {
 			case KILLS -> formatCount(entry.kills());
 			case DEATHS -> formatCount(entry.deaths());
 			case PLAYTIME -> formatPlaytime(entry.playtimeMinutes());
-			case KD -> formatKd(entry.kd());
 		};
 	}
 
@@ -239,7 +238,7 @@ public class TopScreen extends Screen {
 		return switch (this.category) {
 			case KILLS -> formatPlaytime(entry.playtimeMinutes());
 			case DEATHS -> formatKd(entry.kd());
-			case PLAYTIME, KD -> formatCount(entry.kills());
+			case PLAYTIME -> formatCount(entry.kills());
 		};
 	}
 

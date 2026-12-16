@@ -15,7 +15,7 @@
 /profile <nickname>  профиль любого игрока
 /p <nickname>        то же самое, коротко
 /compare <a> <b>     сравнение двух профилей
-/top [kills|deaths|playtime|kd]  топ-1000 игроков, 10 на странице
+/top [kills|deaths|playtime]  топ-200 игроков, 10 на странице
 ```
 
 ## Что показывает окно
@@ -83,7 +83,7 @@
 
 1. Поставь Fabric Loader для 1.21.11.
 2. Положи `fabric-api` в папку `mods`.
-3. Положи `cherry-profile-1.5.3.jar` в папку `mods`.
+3. Положи `cherry-profile-1.5.4.jar` в папку `mods`.
 4. Запусти игру.
 
 ## Языки
@@ -120,7 +120,7 @@
 ./gradlew build
 ```
 
-Готовый мод лежит в `build/libs/cherry-profile-1.5.3.jar`. Для сборки нужен JDK 25 (код компилируется под Java 21).
+Готовый мод лежит в `build/libs/cherry-profile-1.5.4.jar`. Для сборки нужен JDK 25 (код компилируется под Java 21).
 
 ## Вторая версия (26.1)
 

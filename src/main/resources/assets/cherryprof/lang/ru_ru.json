@@ -75,11 +75,9 @@
   "cherryprof.top.title.kills": "ТОП ПО УБИЙСТВАМ",
   "cherryprof.top.title.deaths": "ТОП ПО СМЕРТЯМ",
   "cherryprof.top.title.playtime": "ТОП ПО ВРЕМЕНИ В ИГРЕ",
-  "cherryprof.top.title.kd": "ТОП ПО K/D",
   "cherryprof.top.tab.kills": "УБИЙСТВА",
   "cherryprof.top.tab.deaths": "СМЕРТИ",
   "cherryprof.top.tab.playtime": "ВРЕМЯ",
-  "cherryprof.top.tab.kd": "K/D",
   "cherryprof.top.place": "№",
   "cherryprof.top.player": "ИГРОК",
   "cherryprof.top.kills": "УБИЙСТВА",
@@ -97,5 +95,5 @@
   "cherryprof.error.site": "Сайт вернул ошибку: %s",
   "cherryprof.error.image": "Изображение недоступно",
   "cherryprof.command.noPlayer": "Ник не указан, а игрок не в мире",
-  "cherryprof.command.topInvalid": "Неизвестный топ. Используй: /top kd | kills | playtime | deaths"
+  "cherryprof.command.topInvalid": "Неизвестный топ. Используй: /top kills | playtime | deaths"
 }
