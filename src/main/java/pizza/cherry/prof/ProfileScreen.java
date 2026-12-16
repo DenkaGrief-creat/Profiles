@@ -596,7 +596,7 @@ public class ProfileScreen extends Screen {
 		renderNames(context, x, y, now);
 		renderRating(context, x, y, now);
 		if (ProfileConfig.get().showStats()) {
-			renderStats(context, x, y, now);
+			renderStats(context, x, y, now, mouseX, mouseY);
 		}
 		if (ProfileConfig.get().showClan()) {
 			renderExtraLeft(context, x, y, contentAlpha(now, 4));
@@ -950,7 +950,7 @@ public class ProfileScreen extends Screen {
 		return ProfileConfig.get().shade(0.40F, 0.16F);
 	}
 
-	private void renderStats(GuiGraphicsExtractor context, int x, int y, long now) {
+	private void renderStats(GuiGraphicsExtractor context, int x, int y, long now, float mouseX, float mouseY) {
 		float alpha = contentAlpha(now, 3);
 		float count = countProgress(now);
 
@@ -959,7 +959,7 @@ public class ProfileScreen extends Screen {
 		statBox(context, x + CONTENT_LEFT, y + STAT_ROW_1_Y, "cherryprof.profile.accuracy",
 				String.format(Locale.ROOT, "%.1f %%", this.data.accuracyPercent() * count),
 				GOOD_COLOR, alpha, "cherryprof.tip.accuracy");
-		ratingBox(context, x + STAT_COLUMN_2_X, y + STAT_ROW_1_Y, alpha);
+		ratingBox(context, x + STAT_COLUMN_2_X, y + STAT_ROW_1_Y, alpha, mouseX, mouseY);
 		statBox(context, x + STAT_COLUMN_3_X, y + STAT_ROW_1_Y, "cherryprof.profile.playtime",
 				playtimeText(shownMinutes), TEXT_COLOR, alpha, "cherryprof.tip.playtime");
 
@@ -1060,8 +1060,14 @@ public class ProfileScreen extends Screen {
 	}
 
 	/** Рамка рейтинга: значок ранга слева от значения, если ранг известен. */
-	private void ratingBox(GuiGraphicsExtractor context, int x, int y, float alpha) {
+	private void ratingBox(GuiGraphicsExtractor context, int x, int y, float alpha, float mouseX, float mouseY) {
 		frame(context, x, y, STAT_BOX_WIDTH, STAT_BOX_HEIGHT, alpha);
+		boolean hovered = this.state == State.READY
+				&& inside(mouseX, mouseY, x, y, STAT_BOX_WIDTH, STAT_BOX_HEIGHT);
+		if (hovered) {
+			context.fill(x + 1, y + 1, x + STAT_BOX_WIDTH - 1, y + STAT_BOX_HEIGHT - 1,
+					withAlpha(accent(), alpha * 0.16F));
+		}
 		text(context, fit(Lang.get("cherryprof.profile.mmr"), STAT_BOX_WIDTH - 12, 1.0F), x + 6, y + 3, 1.0F,
 				LABEL_COLOR, alpha);
 
@@ -1085,6 +1091,10 @@ public class ProfileScreen extends Screen {
 			context.fill(x + 2, barY, x + STAT_BOX_WIDTH - 2, barY + 2, bg(withAlpha(trackColor(), alpha)));
 			int filled = Math.round((STAT_BOX_WIDTH - 4) * progress.fraction());
 			context.fill(x + 2, barY, x + 2 + filled, barY + 2, withAlpha(accent(), alpha));
+		}
+
+		if (hovered) {
+			border(context, x, y, STAT_BOX_WIDTH, STAT_BOX_HEIGHT, withAlpha(accent(), alpha * 0.9F));
 		}
 	}
 
@@ -1194,6 +1204,11 @@ public class ProfileScreen extends Screen {
 			}
 
 			if (this.state == State.READY) {
+				if (ProfileConfig.get().showStats()
+						&& inside(mouseX, mouseY, STAT_COLUMN_2_X, STAT_ROW_1_Y, STAT_BOX_WIDTH, STAT_BOX_HEIGHT)) {
+					openRatingStats();
+					return true;
+				}
 				if (inside(mouseX, mouseY, COMPARE_X, COMPARE_Y, COMPARE_WIDTH, COMPARE_HEIGHT)) {
 					openCompare();
 					return true;
@@ -1215,6 +1230,16 @@ public class ProfileScreen extends Screen {
 			}
 		}
 		return super.mouseClicked(click, doubled);
+	}
+
+	/** Открывает экран статистики рейтинга (ранг, PO, последние матчи). */
+	private void openRatingStats() {
+		if (this.data == null) {
+			return;
+		}
+		playClick();
+		CherryProfileClient.LOGGER.info("Профиль {}: открываю статистику рейтинга", this.requestedName);
+		Minecraft.getInstance().setScreen(new RatingStatsScreen(this, this.requestedName, this.data.mmr()));
 	}
 
 	/** Открывает сравнение с игроком, который смотрит профиль. */

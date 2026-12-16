@@ -244,7 +244,8 @@ public final class ProfileStats {
 		// Наше окно уже открыто — запоминаем его, чтобы вернуть после серверного.
 		Screen current = client.screen;
 		if (current instanceof ProfileScreen || current instanceof ProfileSettingsScreen
-				|| current instanceof CompareScreen || current instanceof TopScreen) {
+				|| current instanceof CompareScreen || current instanceof RatingStatsScreen
+				|| current instanceof TopScreen) {
 			lastOurScreen = current;
 		}
 		screenGuardUntil = now + WINDOW_WAIT_MS;
@@ -554,7 +555,8 @@ public final class ProfileStats {
 
 	private static boolean isOurScreen(Screen screen) {
 		return screen instanceof ProfileScreen || screen instanceof ProfileSettingsScreen
-				|| screen instanceof CompareScreen || screen instanceof TopScreen;
+				|| screen instanceof CompareScreen || screen instanceof RatingStatsScreen
+				|| screen instanceof TopScreen;
 	}
 
 	/**
@@ -867,7 +869,8 @@ public final class ProfileStats {
 	/** Запоминает наше окно, чтобы вернуть его после серверного окна /stats. */
 	public static void rememberScreen(Screen screen) {
 		if (screen instanceof ProfileScreen || screen instanceof ProfileSettingsScreen
-				|| screen instanceof CompareScreen || screen instanceof TopScreen) {
+				|| screen instanceof CompareScreen || screen instanceof RatingStatsScreen
+				|| screen instanceof TopScreen) {
 			lastOurScreen = screen;
 		}
 	}
