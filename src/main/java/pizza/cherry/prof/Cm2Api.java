@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -80,6 +81,33 @@ public final class Cm2Api {
 				onError.accept("Не удалось прочитать ответ cm2news");
 			}
 		});
+	}
+
+	/** Выполняет задачу в общем пуле запросов к cm2news. */
+	static void submit(Runnable task) {
+		POOL.execute(task);
+	}
+
+	/** GET JSON с cm2news. При 404 возвращает null, при других ошибках бросает IOException. */
+	static JsonObject getJson(String url) throws IOException, InterruptedException {
+		HttpRequest request = HttpRequest.newBuilder(URI.create(url))
+				.timeout(Duration.ofSeconds(15))
+				.header("Accept", "application/json")
+				.header("User-Agent", USER_AGENT)
+				.GET()
+				.build();
+
+		HttpResponse<String> response = HTTP.send(request,
+				HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+		if (response.statusCode() == 404) {
+			return null;
+		}
+		if (response.statusCode() != 200) {
+			throw new IOException("HTTP " + response.statusCode());
+		}
+
+		JsonElement parsed = JsonParser.parseString(response.body());
+		return parsed != null && parsed.isJsonObject() ? parsed.getAsJsonObject() : null;
 	}
 
 	private static PlayerExtra parse(String body) {

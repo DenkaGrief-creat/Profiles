@@ -19,7 +19,13 @@ public final class RankIcons {
 
 	/** Текстура значка для звания. Если звания нет или оно не распознано — значок no_rank. */
 	public static Identifier icon(String rank) {
-		return Identifier.of(CherryProfileClient.MOD_ID, PATH + iconName(rank) + ".png");
+		return iconFromName(iconName(rank));
+	}
+
+	/** Текстура значка по имени файла без расширения (например, silver_1). */
+	public static Identifier iconFromName(String iconName) {
+		String name = iconName == null || iconName.isBlank() ? NO_RANK : iconName;
+		return Identifier.of(CherryProfileClient.MOD_ID, PATH + name + ".png");
 	}
 
 	/** Имя файла значка без расширения. */

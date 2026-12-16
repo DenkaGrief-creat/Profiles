@@ -1,87 +1,133 @@
 package pizza.cherry.prof;
 
 /**
- * Пороги очков PO по званиям: сколько очков нужно для каждого звания.
- * Нужны для шкалы «сколько осталось до следующего звания».
- *
- * <p>Точные пороги известны не для всех званий. Известные значения отмечены
- * в таблице, остальные посчитаны как ровные шаги между ними. Если появится
- * точный список, правится только массив {@link #STEPS}.</p>
+ * Лестница очков PO по званиям: диапазоны очков и соседние ступени.
+ * Нужна для экрана статистики рейтинга и шкалы до следующего звания.
  */
 public final class RankLadder {
-	/** Звание и очки PO, с которых оно начинается. */
-	private record Step(String icon, long points) {
-	}
-
-	// Известные пороги: Серебро I — 786, Платина III — 1258, Платина II — 1326,
-	// Платина I — 1441, Багрянец III — 1535, ТОП-6 — 1584, ТОП-1 — 2085.
 	private static final Step[] STEPS = {
-			new Step("bronze_1", 546),
-			new Step("bronze_2", 626),
-			new Step("bronze_3", 706),
-			new Step("silver_1", 786),
-			new Step("silver_2", 866),
-			new Step("silver_3", 946),
-			new Step("gold_1", 1026),
-			new Step("gold_2", 1106),
-			new Step("gold_3", 1186),
-			new Step("platina_3", 1258),
-			new Step("platina_2", 1326),
-			new Step("platina_1", 1441),
-			new Step("crimson_3", 1535),
-			new Step("crimson_2", 1555),
-			new Step("crimson_1", 1570),
-			new Step("iridescent", 1578),
-			new Step("top10", 1580),
-			new Step("top9", 1581),
-			new Step("top8", 1582),
-			new Step("top7", 1583),
-			new Step("top6", 1584),
-			new Step("top5", 1700),
-			new Step("top4", 1800),
-			new Step("top3", 1900),
-			new Step("top2", 2000),
-			new Step("top1", 2085)
+			step("bronze_3", 0L, 166L),
+			step("bronze_2", 167L, 333L),
+			step("bronze_1", 334L, 499L),
+			step("silver_3", 500L, 599L),
+			step("silver_2", 600L, 699L),
+			step("silver_1", 700L, 799L),
+			step("gold_3", 800L, 933L),
+			step("gold_2", 934L, 1066L),
+			step("gold_1", 1067L, 1199L),
+			step("platina_3", 1200L, 1299L),
+			step("platina_2", 1300L, 1399L),
+			step("platina_1", 1400L, 1499L),
+			step("crimson_3", 1500L, 1599L),
+			step("crimson_2", 1600L, 1699L),
+			step("crimson_1", 1700L, 1799L),
+			step("iridescent", 1800L, null)
 	};
 
 	private RankLadder() {
 	}
 
-	/** Сколько очков осталось до следующего звания и какая часть пути пройдена. */
-	public record Progress(long nextPoints, long leftPoints, float fraction) {
-	}
-
-	/**
-	 * Прогресс до следующего звания.
-	 *
-	 * @param rank   звание из ответа сервера
-	 * @param points очки PO из ответа сервера
-	 * @return прогресс или {@code null}, если звание или очки неизвестны
-	 */
 	public static Progress progress(String rank, Long points) {
-		if (rank == null || points == null) {
+		if (points == null) {
 			return null;
 		}
-		String icon = RankIcons.iconName(rank);
-		int index = -1;
-		for (int i = 0; i < STEPS.length; i++) {
-			if (STEPS[i].icon().equals(icon)) {
-				index = i;
-				break;
-			}
+		int index = rank != null ? indexOf(RankIcons.iconName(rank)) : -1;
+		if (index < 0) {
+			index = indexForPoints(points);
 		}
-		// Выше ТОП-1 расти некуда.
 		if (index < 0 || index >= STEPS.length - 1) {
 			return null;
 		}
-
-		long from = STEPS[index].points();
-		long to = STEPS[index + 1].points();
+		long from = STEPS[index].from();
+		long to = STEPS[index + 1].from();
 		if (to <= from) {
 			return null;
 		}
 		float fraction = (float) ((points - from) / (double) (to - from));
 		fraction = Math.max(0.0F, Math.min(1.0F, fraction));
 		return new Progress(to, Math.max(0L, to - points), fraction);
+	}
+
+	public static Position around(String rank, Long points) {
+		int index = -1;
+		String displayIcon = null;
+		if (rank != null) {
+			String icon = RankIcons.iconName(rank);
+			index = indexOf(icon);
+			if (index >= 0) {
+				displayIcon = icon;
+			} else if (!RankIcons.NO_RANK.equals(icon)) {
+				displayIcon = icon;
+			}
+		}
+		if (index < 0 && points != null) {
+			index = indexForPoints(points);
+		}
+		if (index < 0) {
+			return null;
+		}
+		Step current = STEPS[index];
+		if (displayIcon == null) {
+			displayIcon = current.icon();
+		}
+		Step lower = index > 0 ? STEPS[index - 1] : null;
+		Step higher = index < STEPS.length - 1 ? STEPS[index + 1] : null;
+		long rangeFrom = lower != null ? lower.from() : current.from();
+		long rangeTo = higher != null ? higher.from() : current.from();
+		float fraction;
+		if (rangeTo > rangeFrom && points != null) {
+			fraction = (float) ((points - rangeFrom) / (double) (rangeTo - rangeFrom));
+			fraction = Math.max(0.0F, Math.min(1.0F, fraction));
+		} else if (rangeTo > rangeFrom) {
+			fraction = (float) ((current.from() - rangeFrom) / (double) (rangeTo - rangeFrom));
+			fraction = Math.max(0.0F, Math.min(1.0F, fraction));
+		} else {
+			fraction = higher == null ? 1.0F : 0.0F;
+		}
+		return new Position(displayIcon, current, lower, higher, fraction);
+	}
+
+	private static int indexOf(String icon) {
+		for (int i = 0; i < STEPS.length; i++) {
+			if (STEPS[i].icon().equals(icon)) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	private static int indexForPoints(long points) {
+		for (int i = STEPS.length - 1; i >= 0; i--) {
+			if (points >= STEPS[i].from()) {
+				return i;
+			}
+		}
+		return 0;
+	}
+
+	private static Step step(String icon, long from, Long to) {
+		int separator = icon.lastIndexOf('_');
+		String family = icon;
+		String tier = null;
+		if (separator > 0) {
+			family = icon.substring(0, separator);
+			String suffix = icon.substring(separator + 1);
+			switch (suffix) {
+				case "1" -> tier = "I";
+				case "2" -> tier = "II";
+				case "3" -> tier = "III";
+				default -> family = icon;
+			}
+		}
+		return new Step(icon, family, tier, from, to);
+	}
+
+	public record Progress(long nextPoints, long leftPoints, float fraction) {
+	}
+
+	public record Position(String icon, Step current, Step lower, Step higher, float fraction) {
+	}
+
+	public record Step(String icon, String family, String tier, long from, Long to) {
 	}
 }
