@@ -1,6 +1,7 @@
 package pizza.cherry.prof;
 
 import java.util.List;
+import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -20,14 +21,14 @@ import org.lwjgl.glfw.GLFW;
  */
 public class RatingStatsScreen extends Screen {
 	private static final int PANEL_WIDTH = 520;
-	private static final int PANEL_HEIGHT = 348;
+	private static final int PANEL_HEIGHT = 400;
 	private static final int HEADER_HEIGHT = 28;
 	private static final int PLATE_SIZE = 40;
 	private static final int PLAYER_ICON_SIZE = 32;
 	private static final int PLAYER_ICON_TEXTURE_SIZE = 16;
 	private static final int PLATE_Y = 32;
 	private static final int NEIGHBOR_ICON_SIZE = 22;
-	private static final int NEIGHBOR_ICON_Y = 130;
+	private static final int NEIGHBOR_ICON_Y = 181;
 	private static final int CARD_LOWER_X = 90;
 	private static final int CARD_CURRENT_X = 260;
 	private static final int CARD_HIGHER_X = 430;
@@ -35,10 +36,19 @@ public class RatingStatsScreen extends Screen {
 	private static final int BAR_RIGHT = 460;
 	private static final int BAR_Y = 113;
 	private static final int BAR_HEIGHT = 8;
-	private static final int DIVIDER_Y = 186;
-	private static final int MATCHES_TITLE_Y = 193;
-	private static final int MATCHES_HEADER_Y = 206;
-	private static final int MATCHES_ROW_Y = 218;
+	private static final int STATS_TITLE_Y = 131;
+	private static final int STATS_CELL_Y = 143;
+	private static final int STATS_LEFT = 15;
+	private static final int STATS_RIGHT = 505;
+	private static final int STATS_CELL_WIDTH = 80;
+	private static final int STATS_CELL_HEIGHT = 28;
+	private static final int STATS_CELL_GAP = 2;
+	private static final int DIVIDER_Y = 237;
+	private static final int MATCHES_TITLE_Y = 244;
+	private static final int MATCHES_HEADER_Y = 257;
+	private static final int MATCHES_ROW_Y = 269;
+	private static final int MATCHES_EMPTY_Y = 305;
+	private static final int MATCHES_EMPTY_HINT_Y = 319;
 	private static final int MATCHES_LEFT = 16;
 	private static final int MATCHES_WIDTH = 488;
 	private static final int MATCHES_RIGHT = 504;
@@ -49,8 +59,8 @@ public class RatingStatsScreen extends Screen {
 	private static final int COL_SCORE = 198;
 	private static final int COL_KDA = 248;
 	private static final int COL_DATE_RIGHT = 498;
-	private static final int FOOTER_DIVIDER_Y = 320;
-	private static final int FOOTER_Y = 330;
+	private static final int FOOTER_DIVIDER_Y = 371;
+	private static final int FOOTER_Y = 381;
 	private static final int TEXT_COLOR = 0xFFFFFFFF;
 	private static final int LABEL_COLOR = 0xFF8C99A5;
 	private static final int HINT_COLOR = 0xFF55606B;
@@ -81,6 +91,7 @@ public class RatingStatsScreen extends Screen {
 		CherryProfileClient.LOGGER.info("Статистика рейтинга {}: окно создано", this.nickname);
 		ProfileStats.request(this.nickname);
 		RankedMatches.request(this.nickname, false);
+		Cm2RankedStats.request(this.nickname, false);
 	}
 
 	/** Окно показано заново — проигрываем анимацию полосы и рейтинга с нуля. */
@@ -157,11 +168,89 @@ public class RatingStatsScreen extends Screen {
 		if (position != null) {
 			renderGauge(context, x, y, position, count);
 		}
+		renderRankedStats(context, x, y);
 
 		context.fill(x + 16, y + DIVIDER_Y, x + PANEL_WIDTH - 16, y + DIVIDER_Y + 1,
 				bg(ProfileConfig.get().shade(0.40F, 0.11F)));
 		renderMatches(context, x, y);
 		renderFooter(context, x, y);
+	}
+
+	/** Статистика игрока именно на рейтинге (PO) с cm2news — под полосой PO. */
+	private void renderRankedStats(GuiGraphicsExtractor context, int x, int y) {
+		Cm2RankedStats.State state = Cm2RankedStats.get(this.nickname);
+		Cm2RankedStats.Stats stats = state.stats();
+		String title = Lang.get("cherryprof.rating.stats.title");
+		text(context, fit(title, 300, 1.0F), x + STATS_LEFT, y + STATS_TITLE_Y, 1.0F, LABEL_COLOR);
+
+		String caption;
+		int captionColor;
+		if (state.status() == Cm2RankedStats.Status.LOADING) {
+			captionColor = accent();
+			if (state.detailsTotal() > 0) {
+				caption = Lang.get("cherryprof.rating.stats.timeProgress",
+						state.detailsDone(), state.detailsTotal());
+			} else if (state.pages() > 1) {
+				caption = Lang.get("cherryprof.rating.stats.pages", state.pages());
+			} else {
+				caption = Lang.get("cherryprof.rating.stats.loading");
+			}
+		} else if (state.status() == Cm2RankedStats.Status.ERROR) {
+			caption = Lang.get("cherryprof.rating.stats.error");
+			captionColor = WARN_COLOR;
+		} else {
+			caption = "cm2news.xyz";
+			captionColor = HINT_COLOR;
+		}
+		text(context, caption, x + STATS_RIGHT - scaledWidth(caption, 1.0F), y + STATS_TITLE_Y,
+				1.0F, captionColor);
+
+		boolean pending = stats == null && (state.status() == Cm2RankedStats.Status.LOADING
+				|| state.status() == Cm2RankedStats.Status.IDLE);
+		String placeholder = pending ? "\u2026" : "\u2014";
+		String[] labels = {
+				Lang.get("cherryprof.rating.stats.kills"),
+				Lang.get("cherryprof.rating.stats.deaths"),
+				Lang.get("cherryprof.rating.stats.kd"),
+				Lang.get("cherryprof.rating.stats.adr"),
+				Lang.get("cherryprof.rating.stats.playtime"),
+				Lang.get("cherryprof.rating.stats.matches")
+		};
+		String[] values = new String[labels.length];
+		if (stats == null) {
+			for (int i = 0; i < values.length; i++) {
+				values[i] = placeholder;
+			}
+		} else {
+			values[0] = ProfileStats.formatNumber(stats.kills());
+			values[1] = ProfileStats.formatNumber(stats.deaths());
+			values[2] = stats.matches() > 0L ? String.format(Locale.ROOT, "%.2f", stats.kd()) : "\u2014";
+			values[3] = stats.matches() > 0L && stats.rounds() > 0L
+					? String.format(Locale.ROOT, "%.1f", stats.adr()) : "\u2014";
+			values[4] = durationText(stats.playtimeSeconds());
+			values[5] = ProfileStats.formatNumber(stats.matches());
+		}
+		for (int i = 0; i < labels.length; i++) {
+			int cellX = x + STATS_LEFT + i * (STATS_CELL_WIDTH + STATS_CELL_GAP);
+			int cellY = y + STATS_CELL_Y;
+			frame(context, cellX, cellY, STATS_CELL_WIDTH, STATS_CELL_HEIGHT, 1.0F);
+			text(context, fit(labels[i], STATS_CELL_WIDTH - 12, 1.0F), cellX + 6, cellY + 3,
+					1.0F, LABEL_COLOR);
+			// K/D и ADR выделены акцентом, как урон в основном профиле.
+			int valueColor = i == 2 || i == 3 ? accent() : TEXT_COLOR;
+			text(context, fit(values[i], STATS_CELL_WIDTH - 12, 1.4F), cellX + 6, cellY + 12,
+					1.4F, valueColor);
+		}
+	}
+
+	/** Время на рейтинге: до часа минуты, дальше часы с десятыми. */
+	private static String durationText(long seconds) {
+		long minutes = Math.max(0L, Math.round(seconds / 60.0));
+		if (minutes < 60L) {
+			return minutes + " " + Lang.get("cherryprof.rating.stats.minutes");
+		}
+		return String.format(Locale.ROOT, "%.1f ", seconds / 3600.0)
+				+ Lang.get("cherryprof.rating.stats.hours");
 	}
 
 	private void renderGauge(GuiGraphicsExtractor context, int x, int y, RankLadder.Position position, float count) {
@@ -275,10 +364,10 @@ public class RatingStatsScreen extends Screen {
 				line = Lang.get("cherryprof.rating.matches.empty");
 				color = HINT_COLOR;
 			}
-			centeredText(context, line, x + PANEL_WIDTH / 2, y + 254, 1.0F, color);
+			centeredText(context, line, x + PANEL_WIDTH / 2, y + MATCHES_EMPTY_Y, 1.0F, color);
 			if (state.status() == RankedMatches.Status.ERROR) {
 				centeredText(context, Lang.get("cherryprof.rating.refresh"), x + PANEL_WIDTH / 2,
-						y + 268, 1.0F, HINT_COLOR);
+						y + MATCHES_EMPTY_HINT_Y, 1.0F, HINT_COLOR);
 			}
 			return;
 		}
@@ -436,6 +525,7 @@ public class RatingStatsScreen extends Screen {
 			CherryProfileClient.LOGGER.info("Статистика рейтинга {}: обновление", this.nickname);
 			ProfileStats.request(this.nickname, true);
 			RankedMatches.request(this.nickname, true);
+			Cm2RankedStats.request(this.nickname, true);
 			return true;
 		}
 		return super.keyPressed(input);
