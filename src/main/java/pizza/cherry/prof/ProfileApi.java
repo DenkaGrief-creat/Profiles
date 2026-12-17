@@ -25,7 +25,7 @@ import java.util.function.Consumer;
 public final class ProfileApi {
 	public static final String SITE_URL = "https://cherry.pizza";
 	public static final String GRAPHQL_URL = SITE_URL + "/api/graphql";
-	private static final String USER_AGENT = "CherryProfile/1.0 (Fabric 1.21.11)";
+	private static final String USER_AGENT = "Profiles/1.0 (Fabric 1.21.11)";
 
 	private static final String QUERY = """
 			query CherryProfile($username: String!) {

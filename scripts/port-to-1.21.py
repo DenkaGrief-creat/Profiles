@@ -13,7 +13,7 @@ import shutil
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
-SOURCE = HERE.parent / "cherry-prof-26.1"
+SOURCE = HERE.parent / "Profiles-26.1"
 
 SOURCE_JAVA = SOURCE / "src/main/java/pizza/cherry/prof"
 TARGET_JAVA = HERE / "src/main/java/pizza/cherry/prof"
@@ -119,7 +119,7 @@ def convert(text: str) -> str:
 
 def main() -> None:
     if not SOURCE.exists():
-        raise SystemExit(f"Нет папки {SOURCE}. Скрипт ждёт рядом папку cherry-prof-26.1.")
+        raise SystemExit(f"Нет папки {SOURCE}. Скрипт ждёт рядом папку Profiles-26.1.")
 
     for name in SHARED:
         shutil.copy2(SOURCE_JAVA / name, TARGET_JAVA / name)

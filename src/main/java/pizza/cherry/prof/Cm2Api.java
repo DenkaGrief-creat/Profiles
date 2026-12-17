@@ -23,7 +23,7 @@ import java.util.function.Consumer;
  */
 public final class Cm2Api {
 	public static final String API_URL = "https://cm2news.xyz/api/player_profile/";
-	private static final String USER_AGENT = "CherryProfile/1.0 (Fabric 1.21.11)";
+	private static final String USER_AGENT = "Profiles/1.0 (Fabric 1.21.11)";
 
 	private static final HttpClient HTTP = HttpClient.newBuilder()
 			.connectTimeout(Duration.ofSeconds(10))
