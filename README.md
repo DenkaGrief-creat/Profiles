@@ -96,7 +96,7 @@ competitive de. Экран обновляется клавишей **R** или 
 
 1. Поставь Fabric Loader для 26.1.
 2. Положи `fabric-api` для 26.1 в папку `mods`.
-3. Положи `cherry-profile-1.5.5+26.1.jar` в папку `mods`.
+3. Положи `cherry-profile-1.0+26.1.jar` в папку `mods`.
 4. Запусти игру.
 
 Для 26.1 нужен свой набор модов (Fabric API и сам мод под 26.1). Не смешивай
@@ -139,7 +139,7 @@ competitive de. Экран обновляется клавишей **R** или 
 ./gradlew build
 ```
 
-Готовый мод лежит в `build/libs/cherry-profile-1.5.5+26.1.jar`.
+Готовый мод лежит в `build/libs/cherry-profile-1.0+26.1.jar`.
 Нужен JDK 25.
 
 ## Лицензия
@@ -164,11 +164,11 @@ hidden blocks, rating source and button sounds; Russian and English UI;
 `%LOCALAPPDATA%\Profiles`; update check via GitHub Releases.
 
 Requirements: Minecraft 26.1, Fabric Loader 0.18.4+, Fabric API, Java 25+.
-Install: put Fabric API and `cherry-profile-1.5.5+26.1.jar` into the `mods`
+Install: put Fabric API and `cherry-profile-1.0+26.1.jar` into the `mods`
 folder. Don't mix this set with the 1.21.11 mods folder.
 
 Minecraft 1.21.11 version: branch [`main`](https://github.com/DenkaGrief-creat/Profiles)
-(`cherry-profile-1.5.5.jar`, Java 21+, Fabric Loader 0.20.1+).
+(`cherry-profile-1.0.jar`, Java 21+, Fabric Loader 0.20.1+).
 
 Links: [GitHub](https://github.com/DenkaGrief-creat/Profiles) ·
 [Releases](https://github.com/DenkaGrief-creat/Profiles/releases) ·
