@@ -58,11 +58,12 @@ public class RatingStatsScreen extends Screen {
 	private static final int WIN_COLOR = 0xFF5FD068;
 	private static final int LOSS_COLOR = 0xFFE05C5C;
 	private static final long WINDOW_FADE_MS = 380L;
+	private static final long COUNT_MS = 850L;
 
 	private final Screen parent;
 	private final String nickname;
 	private final long siteMmr;
-	private final long openTimeMs = System.currentTimeMillis();
+	private long openTimeMs = System.currentTimeMillis();
 	private float windowAlpha = 1.0F;
 	private float panelX;
 	private float panelY;
@@ -80,6 +81,13 @@ public class RatingStatsScreen extends Screen {
 		CherryProfileClient.LOGGER.info("Статистика рейтинга {}: окно создано", this.nickname);
 		ProfileStats.request(this.nickname);
 		RankedMatches.request(this.nickname, false);
+	}
+
+	/** Окно показано заново — проигрываем анимацию полосы и рейтинга с нуля. */
+	@Override
+	public void onDisplayed() {
+		super.onDisplayed();
+		this.openTimeMs = System.currentTimeMillis();
 	}
 
 	private float uiScale() {
@@ -105,7 +113,7 @@ public class RatingStatsScreen extends Screen {
 		context.getMatrices().translate(this.panelX, this.panelY);
 		context.getMatrices().scale(scale, scale);
 		this.renderCard(context, 0, 0);
-		this.renderContent(context, 0, 0);
+		this.renderContent(context, 0, 0, now);
 		context.getMatrices().popMatrix();
 	}
 
@@ -121,8 +129,9 @@ public class RatingStatsScreen extends Screen {
 				bg(ProfileConfig.get().shade(0.40F, 0.11F)));
 	}
 
-	private void renderContent(DrawContext context, int x, int y) {
+	private void renderContent(DrawContext context, int x, int y, long now) {
 		long value = value();
+		float count = countProgress(now);
 		String rank = ProfileStats.rank(this.nickname);
 		RankLadder.Position position = RankLadder.around(rank, value);
 		Identifier playerIcon = RankIcons.iconFromName(position != null ? position.icon() : RankIcons.iconName(rank));
@@ -134,7 +143,7 @@ public class RatingStatsScreen extends Screen {
 				PLAYER_ICON_SIZE, PLAYER_ICON_SIZE, PLAYER_ICON_TEXTURE_SIZE, PLAYER_ICON_TEXTURE_SIZE,
 				PLAYER_ICON_TEXTURE_SIZE, PLAYER_ICON_TEXTURE_SIZE, withAlpha(0xFFFFFFFF, this.windowAlpha));
 
-		String valueText = ProfileStats.formatNumber(value) + " PO";
+		String valueText = ProfileStats.formatNumber(Math.round(value * (double) count)) + " PO";
 		centeredText(context, valueText, x + CARD_CURRENT_X, y + 74, 2.0F, accent());
 		String summary;
 		if (position != null) {
@@ -146,7 +155,7 @@ public class RatingStatsScreen extends Screen {
 		}
 		centeredText(context, fit(summary, 420, 1.0F), x + CARD_CURRENT_X, y + 95, 1.0F, LABEL_COLOR);
 		if (position != null) {
-			renderGauge(context, x, y, position);
+			renderGauge(context, x, y, position, count);
 		}
 
 		context.fill(x + 16, y + DIVIDER_Y, x + PANEL_WIDTH - 16, y + DIVIDER_Y + 1,
@@ -155,7 +164,7 @@ public class RatingStatsScreen extends Screen {
 		renderFooter(context, x, y);
 	}
 
-	private void renderGauge(DrawContext context, int x, int y, RankLadder.Position position) {
+	private void renderGauge(DrawContext context, int x, int y, RankLadder.Position position, float count) {
 		int left = x + BAR_LEFT;
 		int right = x + BAR_RIGHT;
 		int barY = y + BAR_Y;
@@ -167,7 +176,9 @@ public class RatingStatsScreen extends Screen {
 		int innerHeight = BAR_HEIGHT - 4;
 		int innerWidth = innerRight - innerLeft;
 		context.fill(innerLeft, innerY, innerRight, innerY + innerHeight, bg(trackColor()));
-		int markerX = innerLeft + Math.round(innerWidth * position.fraction());
+		// Полоса и бегунок плавно едут от нуля к текущему рейтингу.
+		float fraction = position.fraction() * MathHelper.clamp(count, 0.0F, 1.0F);
+		int markerX = innerLeft + Math.round(innerWidth * fraction);
 		int filled = Math.max(0, Math.min(innerWidth, markerX - innerLeft));
 		if (filled > 0) {
 			context.fill(innerLeft, innerY, innerLeft + filled, innerY + innerHeight,
@@ -397,6 +408,11 @@ public class RatingStatsScreen extends Screen {
 			cut = cut.substring(0, cut.length() - 1);
 		}
 		return cut + ellipsis;
+	}
+
+	/** Прогресс анимации полосы и рейтинга: от 0 до текущего значения. */
+	private float countProgress(long now) {
+		return easeOutCubic(MathHelper.clamp((now - this.openTimeMs) / (float) COUNT_MS, 0.0F, 1.0F));
 	}
 
 	private static float easeOutCubic(float t) {
