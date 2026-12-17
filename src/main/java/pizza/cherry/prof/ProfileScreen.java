@@ -961,21 +961,21 @@ public class ProfileScreen extends Screen {
 				GOOD_COLOR, alpha, "cherryprof.tip.accuracy");
 		ratingBox(context, x + STAT_COLUMN_2_X, y + STAT_ROW_1_Y, alpha, mouseX, mouseY);
 		statBox(context, x + STAT_COLUMN_3_X, y + STAT_ROW_1_Y, "cherryprof.profile.playtime",
-				playtimeText(shownMinutes), TEXT_COLOR, alpha, "cherryprof.tip.playtime");
+				playtimeText(shownMinutes), accent(), alpha, "cherryprof.tip.playtime");
 
 		statBox(context, x + CONTENT_LEFT, y + STAT_ROW_2_Y, "cherryprof.profile.damage",
-				formatCount(Math.round(this.data.damage() * count)), accent(), alpha, "cherryprof.tip.damage");
+				formatCount(Math.round(this.data.damage() * count)), TEXT_COLOR, alpha, "cherryprof.tip.damage");
 		statBox(context, x + STAT_COLUMN_2_X, y + STAT_ROW_2_Y, "cherryprof.profile.bombsPlanted",
-				formatCount(Math.round(this.data.bombPlants() * count)), accent(), alpha, "cherryprof.tip.bombsPlanted");
+				formatCount(Math.round(this.data.bombPlants() * count)), TEXT_COLOR, alpha, "cherryprof.tip.bombsPlanted");
 		statBox(context, x + STAT_COLUMN_3_X, y + STAT_ROW_2_Y, "cherryprof.profile.bombsDefused",
-				formatCount(Math.round(this.data.bombDefuses() * count)), accent(), alpha, "cherryprof.tip.bombsDefused");
+				formatCount(Math.round(this.data.bombDefuses() * count)), TEXT_COLOR, alpha, "cherryprof.tip.bombsDefused");
 
 		statBox(context, x + CONTENT_LEFT, y + STAT_ROW_3_Y, "cherryprof.profile.shots",
 				formatCount(Math.round(this.data.shots() * count)), TEXT_COLOR, alpha, "cherryprof.tip.shots");
 		Long matches = ProfileStats.matches(this.requestedName);
 		String matchesText = matches == null ? "—" : formatCount(Math.round(matches * count));
 		statBox(context, x + STAT_COLUMN_2_X, y + STAT_ROW_3_Y, "cherryprof.profile.matches",
-				matchesText, TEXT_COLOR, alpha, "cherryprof.tip.matches");
+				matchesText, accent(), alpha, "cherryprof.tip.matches");
 		statBox(context, x + STAT_COLUMN_3_X, y + STAT_ROW_3_Y, "cherryprof.profile.picks",
 				formatCount(Math.round(this.data.pickups() * count)), TEXT_COLOR, alpha, "cherryprof.tip.picks");
 	}

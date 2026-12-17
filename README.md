@@ -9,8 +9,11 @@
 Мод работает только на клиенте. Сервер мод не видит, поэтому команда работает
 на любом сервере и в одиночной игре.
 
-Версия для Minecraft 26.1 лежит в ветке
-[`mc26.1`](https://github.com/DenkaGrief-creat/Profiles/tree/mc26.1).
+Версии для Minecraft 26.x лежат в ветках:
+[`mc26.1`](https://github.com/DenkaGrief-creat/Profiles/tree/mc26.1),
+[`mc26.2`](https://github.com/DenkaGrief-creat/Profiles/tree/mc26.2),
+[`mc26.3`](https://github.com/DenkaGrief-creat/Profiles/tree/mc26.3),
+[`mc26.4`](https://github.com/DenkaGrief-creat/Profiles/tree/mc26.4).
 
 ## Команды
 
@@ -139,20 +142,23 @@ competitive de. Экран обновляется клавишей **R** или 
 Готовый мод лежит в `build/libs/cherry-profile-1.0.jar`. Для сборки нужен
 JDK 25 (код компилируется под Java 21).
 
-## Вторая версия (26.1)
+## Версии 26.x
 
-Код для Minecraft 26.1 лежит в ветке `mc26.1` этого репозитория. Для переноса
-изменений между версиями нужна соседняя папка `Profiles-26.1` с этой веткой:
+Код для Minecraft 26.1–26.4 лежит в ветках `mc26.1`–`mc26.4` этого репозитория.
+Для переноса изменений между версиями нужна соседняя папка с нужной веткой:
 
 ```bash
-git worktree add ../Profiles-26.1 mc26.1
+git worktree add ../Profiles-26.1 mc26.1   # или mc26.2 / mc26.3 / mc26.4
 ```
 
-Общие файлы и различия имён классов переносит скрипт:
+Общие файлы и различия имён классов переносит скрипт (по умолчанию — 26.1,
+для других версий передайте номер):
 
 ```bash
-python scripts/port-to-26.1.py   # 1.21.11 → 26.1
-python scripts/port-to-1.21.py   # 26.1 → 1.21.11
+python scripts/port-to-26.1.py        # 1.21.11 → 26.1
+python scripts/port-to-26.1.py 26.2   # 1.21.11 → 26.2
+python scripts/port-to-1.21.py        # 26.1 → 1.21.11
+python scripts/port-to-1.21.py 26.2   # 26.2 → 1.21.11
 ```
 
 После переноса соберите обе папки.
