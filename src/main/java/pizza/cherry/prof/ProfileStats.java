@@ -170,6 +170,31 @@ public final class ProfileStats {
 		return value;
 	}
 
+	/**
+	 * Вызывается из миксина при клике по элементу чата с командой.
+	 * Если в настройках выбран профиль от мода и команда открывает профиль игрока,
+	 * открывает окно мода и возвращает {@code true} — серверную команду тогда не отправляем.
+	 */
+	public static boolean openProfileFromChatClick(String command) {
+		if (ProfileConfig.get().chatProfile() != ProfileConfig.ChatProfile.MOD) {
+			return false;
+		}
+		String nickname = ChatProfileClick.nicknameFromCommand(command);
+		if (nickname == null) {
+			return false;
+		}
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (client == null) {
+			return false;
+		}
+		CherryProfileClient.LOGGER.info("Чат: открываю профиль мода для {}", nickname);
+		client.execute(() -> {
+			CherryProfileClient.LOGGER.info("Чат: окно профиля {}", nickname);
+			client.setScreen(new ProfileScreen(nickname));
+		});
+		return true;
+	}
+
 	/** Запрашивает рейтинг, если он ещё не запрашивался недавно. */
 	public static void request(String nickname) {
 		request(nickname, false);
