@@ -24,7 +24,7 @@ import java.util.function.Consumer;
  */
 public final class TopApi {
 	private static final String GRAPHQL_URL = "https://cherry.pizza/api/graphql";
-	private static final String USER_AGENT = "CherryProfile/1.0 (Fabric)";
+	private static final String USER_AGENT = "Profiles/1.0 (Fabric)";
 
 	private static final String QUERY = """
 			query Top($limit: Int!, $type: String!) {

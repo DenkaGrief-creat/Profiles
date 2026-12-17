@@ -22,8 +22,8 @@ import net.minecraft.network.chat.Component;
  */
 public final class UpdateCheck {
 	private static final String RELEASE_URL =
-			"https://api.github.com/repos/DenkaGrief-creat/cherry-prof/releases/latest";
-	private static final String USER_AGENT = "CherryProfile/1.0 (Fabric)";
+			"https://api.github.com/repos/DenkaGrief-creat/Profiles/releases/latest";
+	private static final String USER_AGENT = "Profiles/1.0 (Fabric)";
 
 	private static final HttpClient HTTP = HttpClient.newBuilder()
 			.connectTimeout(Duration.ofSeconds(8))

@@ -41,7 +41,7 @@ public final class NicknameSuggestions implements SuggestionProvider<FabricClien
 	public static final NicknameSuggestions INSTANCE = new NicknameSuggestions();
 
 	private static final String GRAPHQL_URL = "https://cherry.pizza/api/graphql";
-	private static final String USER_AGENT = "CherryProfile/1.0 (Fabric)";
+	private static final String USER_AGENT = "Profiles/1.0 (Fabric)";
 	private static final int MIN_PREFIX = 2;
 	private static final int MAX_RESULTS = 50;
 	private static final long CACHE_MS = 5 * 60 * 1000L;
