@@ -915,6 +915,15 @@ public final class ProfileStats {
 		return formatNumber(siteMmr);
 	}
 
+	/** Рейтинг взят с сервера (/stats), а не с сайта: только тогда открывается окно PO. */
+	public static boolean ratingFromServer(String nickname) {
+		if (!ProfileConfig.get().serverRating()) {
+			return false;
+		}
+		Saved saved = get(nickname);
+		return saved != null && saved.hasRating();
+	}
+
 	/** Число матчей из ответа сервера или null, если его нет. */
 	public static Long matches(String nickname) {
 		if (!ProfileConfig.get().serverRating()) {
