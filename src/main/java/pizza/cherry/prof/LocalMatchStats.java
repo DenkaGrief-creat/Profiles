@@ -244,17 +244,24 @@ public final class LocalMatchStats {
 			if (matchedIndex >= 0) {
 				used[matchedIndex] = true;
 				Cm2RankedStats.MatchBrief brief = briefs.get(matchedIndex);
+				long briefRounds = Math.max(0L, brief.rounds());
+				long localRounds = record.rounds() > 0L ? record.rounds() : briefRounds;
+				long briefDamage = Math.max(0L, brief.damage());
+				long localDamage = localRounds > 0L ? Math.max(0L, record.damage()) : briefDamage;
 				kills += (long) record.kills() - brief.kills();
 				deaths += (long) record.deaths() - brief.deaths();
-				damage += Math.max(0L, record.damage()) - Math.max(0L, brief.damage());
-				long localRounds = record.rounds() > 0L ? record.rounds() : brief.rounds();
-				rounds += localRounds - Math.max(0L, brief.rounds());
+				damage += localDamage - briefDamage;
+				rounds += localRounds - briefRounds;
 				included.add(new LocalMatch(record.kills(), record.headshotPercent()));
 			} else if (isNewUnmatched(record, cm2, cm2ScannedAt, briefsAvailable)) {
 				kills += record.kills();
 				deaths += record.deaths();
-				damage += Math.max(0L, record.damage());
-				rounds += Math.max(0L, record.rounds());
+				// Без известного числа раундов урон нового матча не добавляем,
+				// иначе ADR временно завысится до ближайшего полного сканирования cm2news.
+				if (record.rounds() > 0L) {
+					damage += Math.max(0L, record.damage());
+					rounds += record.rounds();
+				}
 				matches++;
 				included.add(new LocalMatch(record.kills(), record.headshotPercent()));
 			}

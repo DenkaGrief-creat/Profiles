@@ -129,8 +129,14 @@ public final class RankedMatches {
 	}
 
 	private static boolean isZeroDraw(Match match) {
-		return match != null && match.scoreTeam1() != null && match.scoreTeam2() != null
-				&& match.scoreTeam1() == 0 && match.scoreTeam2() == 0;
+		if (match == null) {
+			return false;
+		}
+		if (match.scoreTeam1() != null && match.scoreTeam2() != null) {
+			return match.scoreTeam1() == 0 && match.scoreTeam2() == 0;
+		}
+		// Счёт не пришёл (отменённый матч) — 0/0/0 тоже считаем 0:0 и скрываем.
+		return match.kills() == 0 && match.deaths() == 0 && match.assists() == 0;
 	}
 
 	private static Match buildMatch(JsonObject entry, String nickname) {

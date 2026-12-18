@@ -222,6 +222,9 @@ public final class Cm2RankedStats {
 				withDetails.add(entry);
 			} else {
 				complete = false;
+				if (isLikelyZeroDraw(entry)) {
+					continue;
+				}
 				kills += entry.kills();
 				deaths += entry.deaths();
 				matches++;
@@ -254,8 +257,8 @@ public final class Cm2RankedStats {
 					if (outcome != null && outcome.detail() != null) {
 						RankedEntry entry = outcome.entry();
 						Detail detail = outcome.detail();
-						if (detail.rounds() == 0L) {
-							// Счёт 0:0 — матч не учитываем и не показываем в списке.
+						if (isZeroDraw(entry, detail)) {
+							// Счёт 0:0 (в том числе без счёта, но с нулевой строкой) — матч не учитываем и не показываем в списке.
 						} else {
 							playtimeSeconds += detail.durationSeconds();
 							if (detail.damage() >= 0L) {
@@ -278,7 +281,7 @@ public final class Cm2RankedStats {
 						}
 					} else {
 						complete = false;
-						if (outcome != null) {
+						if (outcome != null && !isLikelyZeroDraw(outcome.entry())) {
 							RankedEntry entry = outcome.entry();
 							kills += entry.kills();
 							deaths += entry.deaths();
@@ -300,6 +303,21 @@ public final class Cm2RankedStats {
 			}
 		}
 		return new Stats(kills, deaths, damage, rounds, playtimeSeconds, matches, complete, briefs);
+	}
+
+	private static boolean isLikelyZeroDraw(RankedEntry entry) {
+		return entry.kills() == 0 && entry.deaths() == 0 && entry.assists() == 0;
+	}
+
+	/**
+	 * Матч 0:0: счёт 0:0 или счёт не пришёл, но строка игрока полностью нулевая
+	 * (такие отменённые/пустые матчи cm2news тоже отдаёт с пустым счётом).
+	 */
+	private static boolean isZeroDraw(RankedEntry entry, Detail detail) {
+		if (detail == null) {
+			return isLikelyZeroDraw(entry);
+		}
+		return detail.rounds() == 0L || (detail.rounds() < 0L && isLikelyZeroDraw(entry));
 	}
 
 	/**
