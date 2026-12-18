@@ -148,19 +148,11 @@ public final class Cm2RankedStats {
 		}
 		byte[] token = cursorToken(firstPage);
 
-		long kills = 0L;
-		long deaths = 0L;
-		long damage = 0L;
-		long rounds = 0L;
-		long matches = 0L;
 		boolean complete = true;
 		int pages = 0;
 		List<RankedEntry> ranked = new ArrayList<>();
 		Set<String> seen = new HashSet<>();
 		long offset = 0L;
-		long previousPlaytime = previous != null ? previous.playtimeSeconds() : 0L;
-		long previousDamage = previous != null ? previous.damage() : 0L;
-		long previousRounds = previous != null ? previous.rounds() : 0L;
 
 		for (int page = 0; page < MAX_PAGES; page++) {
 			String cursor = encodeCursor(token, offset);
@@ -191,13 +183,15 @@ public final class Cm2RankedStats {
 					if (!optBool(entry, "finished", true)) {
 						continue;
 					}
-					long entryKills = Math.max(0L, optLong(entry, "kills", 0L));
-					long entryDeaths = Math.max(0L, optLong(entry, "deaths", 0L));
-					kills += entryKills;
-					deaths += entryDeaths;
-					matches++;
+					int entryKills = (int) Math.max(0L, Math.min(Integer.MAX_VALUE,
+							optLong(entry, "kills", 0L)));
+					int entryDeaths = (int) Math.max(0L, Math.min(Integer.MAX_VALUE,
+							optLong(entry, "deaths", 0L)));
+					int entryAssists = (int) Math.max(0L, Math.min(Integer.MAX_VALUE,
+							optLong(entry, "assists", 0L)));
 					boolean details = optBool(entry, "details_available", arenaId != null);
-					ranked.add(new RankedEntry(arenaId, details));
+					ranked.add(new RankedEntry(arenaId, details, optString(entry, "map", null),
+							optString(entry, "date", ""), entryKills, entryDeaths, entryAssists));
 				}
 			}
 			pages++;
@@ -206,9 +200,6 @@ public final class Cm2RankedStats {
 			Long nextOffset = cursorOffset(nextCursor);
 			boolean next = hasNext && nextCursor != null && !nextCursor.isBlank()
 					&& (nextOffset == null || nextOffset > offset);
-			publishLoading(nickname,
-					new Stats(kills, deaths, previousDamage, previousRounds, previousPlaytime, matches, false),
-					pages, 0, 0);
 			if (rawEntries == 0 || !next) {
 				break;
 			}
@@ -218,62 +209,115 @@ public final class Cm2RankedStats {
 			}
 		}
 
-		List<String> arenas = new ArrayList<>();
+		long kills = 0L;
+		long deaths = 0L;
+		long damage = 0L;
+		long rounds = 0L;
+		long matches = 0L;
+		long playtimeSeconds = 0L;
+		List<MatchBrief> briefs = new ArrayList<>();
+		List<RankedEntry> withDetails = new ArrayList<>();
 		for (RankedEntry entry : ranked) {
-			if (entry.arenaId() != null && entry.detailsAvailable()) {
-				arenas.add(entry.arenaId());
+			if (entry.arenaId() != null && !entry.arenaId().isBlank() && entry.detailsAvailable()) {
+				withDetails.add(entry);
 			} else {
 				complete = false;
+				if (isLikelyZeroDraw(entry)) {
+					continue;
+				}
+				kills += entry.kills();
+				deaths += entry.deaths();
+				matches++;
+				briefs.add(new MatchBrief(entry.map(), entry.date(), entry.kills(), entry.deaths(),
+						entry.assists(), 0L, 0L));
 			}
 		}
 
-		long playtimeSeconds = 0L;
+		int total = withDetails.size();
 		int done = 0;
 		publishLoading(nickname,
-				new Stats(kills, deaths, 0L, 0L, 0L, matches, false), pages, 0, arenas.size());
-		if (!arenas.isEmpty()) {
-			CompletionService<Detail> completion = new ExecutorCompletionService<>(DETAIL_POOL);
-			List<Future<Detail>> futures = new ArrayList<>();
-			for (String arenaId : arenas) {
-				futures.add(completion.submit(() -> fetchDetail(nickname, arenaId)));
+				new Stats(kills, deaths, damage, rounds, playtimeSeconds, matches, false),
+				pages, done, total);
+		if (!withDetails.isEmpty()) {
+			CompletionService<DetailOutcome> completion = new ExecutorCompletionService<>(DETAIL_POOL);
+			List<Future<DetailOutcome>> futures = new ArrayList<>();
+			for (RankedEntry entry : withDetails) {
+				futures.add(completion.submit(
+						() -> new DetailOutcome(entry, fetchDetail(nickname, entry.arenaId()))));
 			}
 			try {
 				for (int i = 0; i < futures.size(); i++) {
-					Future<Detail> future = completion.take();
-					Detail detail = null;
+					Future<DetailOutcome> future = completion.take();
+					DetailOutcome outcome = null;
 					try {
-						detail = future.get();
+						outcome = future.get();
 					} catch (ExecutionException e) {
-						detail = null;
+						outcome = null;
 					}
-					if (detail != null) {
-						playtimeSeconds += detail.durationSeconds();
-						if (detail.damage() >= 0L) {
-							damage += detail.damage();
+					if (outcome != null && outcome.detail() != null) {
+						RankedEntry entry = outcome.entry();
+						Detail detail = outcome.detail();
+						if (isZeroDraw(entry, detail)) {
+							// Счёт 0:0 (в том числе без счёта, но с нулевой строкой) — матч не учитываем и не показываем в списке.
 						} else {
-							complete = false;
-						}
-						if (detail.rounds() > 0L) {
-							rounds += detail.rounds();
-						} else {
-							complete = false;
+							playtimeSeconds += detail.durationSeconds();
+							if (detail.damage() >= 0L) {
+								damage += detail.damage();
+							} else {
+								complete = false;
+							}
+							if (detail.rounds() > 0L) {
+								rounds += detail.rounds();
+							} else {
+								complete = false;
+							}
+							kills += entry.kills();
+							deaths += entry.deaths();
+							matches++;
+							briefs.add(new MatchBrief(entry.map(), entry.date(), entry.kills(),
+									entry.deaths(), entry.assists(),
+									Math.max(0L, detail.damage()),
+									Math.max(0L, detail.rounds())));
 						}
 					} else {
 						complete = false;
+						if (outcome != null && !isLikelyZeroDraw(outcome.entry())) {
+							RankedEntry entry = outcome.entry();
+							kills += entry.kills();
+							deaths += entry.deaths();
+							matches++;
+							briefs.add(new MatchBrief(entry.map(), entry.date(), entry.kills(),
+									entry.deaths(), entry.assists(), 0L, 0L));
+						}
 					}
 					done++;
 					publishLoading(nickname,
 							new Stats(kills, deaths, damage, rounds, playtimeSeconds, matches, false),
-							pages, done, arenas.size());
+							pages, done, total);
 				}
 			} catch (InterruptedException e) {
-				for (Future<Detail> future : futures) {
+				for (Future<DetailOutcome> future : futures) {
 					future.cancel(true);
 				}
 				throw e;
 			}
 		}
-		return new Stats(kills, deaths, damage, rounds, playtimeSeconds, matches, complete);
+		return new Stats(kills, deaths, damage, rounds, playtimeSeconds, matches, complete, briefs);
+	}
+
+	private static boolean isLikelyZeroDraw(RankedEntry entry) {
+		return entry.kills() == 0 && entry.deaths() == 0 && entry.assists() == 0;
+	}
+
+	/**
+	 * Матч 0:0: счёт 0:0 или счёт не пришёл, но строка игрока полностью нулевая
+	 * (такие отменённые/пустые матчи cm2news тоже отдаёт с пустым счётом).
+	 */
+	private static boolean isZeroDraw(RankedEntry entry, Detail detail) {
+		if (detail == null) {
+			return isLikelyZeroDraw(entry);
+		}
+		return detail.rounds() == 0L || (detail.rounds() < 0L && isLikelyZeroDraw(entry));
 	}
 
 	/**
@@ -320,14 +364,23 @@ public final class Cm2RankedStats {
 				} else {
 					duration = 0L;
 				}
-				long rounds = 0L;
+				long rounds;
+				boolean hasScore = false;
 				JsonObject score = object(data, "score");
 				if (score != null) {
 					Long team1 = optLong(score, "team1");
 					Long team2 = optLong(score, "team2");
 					if (team1 != null && team2 != null && team1 >= 0L && team2 >= 0L) {
 						rounds = team1 + team2;
+						hasScore = true;
+					} else {
+						rounds = -1L;
 					}
+				} else {
+					rounds = -1L;
+				}
+				if (!hasScore) {
+					rounds = -1L;
 				}
 				return new Detail(duration, playerDamage, rounds);
 			} catch (IOException e) {
@@ -439,12 +492,35 @@ public final class Cm2RankedStats {
 					if (!node.has("damage") || !node.has("rounds")) {
 						continue;
 					}
+					JsonElement briefsElement = node.get("briefs");
+					if (briefsElement == null || !briefsElement.isJsonArray()) {
+						// Старый кеш без списка матчей не позволяет сверить локальные данные.
+						continue;
+					}
+					List<MatchBrief> briefs = new ArrayList<>();
+					for (JsonElement briefElement : briefsElement.getAsJsonArray()) {
+						if (briefElement == null || !briefElement.isJsonObject()) {
+							continue;
+						}
+						JsonObject briefNode = briefElement.getAsJsonObject();
+						briefs.add(new MatchBrief(
+								optString(briefNode, "map", null),
+								optString(briefNode, "date", ""),
+								(int) Math.max(0L, Math.min(Integer.MAX_VALUE,
+										optLong(briefNode, "kills", 0L))),
+								(int) Math.max(0L, Math.min(Integer.MAX_VALUE,
+										optLong(briefNode, "deaths", 0L))),
+								(int) Math.max(0L, Math.min(Integer.MAX_VALUE,
+										optLong(briefNode, "assists", 0L))),
+								Math.max(0L, optLong(briefNode, "damage", 0L)),
+								Math.max(0L, optLong(briefNode, "rounds", 0L))));
+					}
 					Stats stats = new Stats(Math.max(0L, optLong(node, "kills", 0L)),
 							Math.max(0L, optLong(node, "deaths", 0L)),
 							Math.max(0L, optLong(node, "damage", 0L)),
 							Math.max(0L, optLong(node, "rounds", 0L)),
 							Math.max(0L, optLong(node, "playtimeSeconds", 0L)),
-							Math.max(0L, optLong(node, "matches", 0L)), true);
+							Math.max(0L, optLong(node, "matches", 0L)), true, briefs);
 					DISK.put(item.getKey().toLowerCase(Locale.ROOT), new DiskEntry(stats, at));
 					loaded++;
 				}
@@ -475,6 +551,23 @@ public final class Cm2RankedStats {
 				node.addProperty("rounds", entry.stats().rounds());
 				node.addProperty("playtimeSeconds", entry.stats().playtimeSeconds());
 				node.addProperty("matches", entry.stats().matches());
+				JsonArray briefs = new JsonArray();
+				for (MatchBrief brief : entry.stats().briefs()) {
+					JsonObject briefNode = new JsonObject();
+					if (brief.map() != null) {
+						briefNode.addProperty("map", brief.map());
+					}
+					if (brief.date() != null) {
+						briefNode.addProperty("date", brief.date());
+					}
+					briefNode.addProperty("kills", brief.kills());
+					briefNode.addProperty("deaths", brief.deaths());
+					briefNode.addProperty("assists", brief.assists());
+					briefNode.addProperty("damage", brief.damage());
+					briefNode.addProperty("rounds", brief.rounds());
+					briefs.add(briefNode);
+				}
+				node.add("briefs", briefs);
 				node.addProperty("at", entry.at());
 				players.add(item.getKey(), node);
 			}
@@ -569,7 +662,11 @@ public final class Cm2RankedStats {
 		ERROR
 	}
 
-	private record RankedEntry(String arenaId, boolean detailsAvailable) {
+	private record RankedEntry(String arenaId, boolean detailsAvailable, String map, String date,
+			int kills, int deaths, int assists) {
+	}
+
+	private record DetailOutcome(RankedEntry entry, Detail detail) {
 	}
 
 	private record DiskEntry(Stats stats, long at) {
@@ -578,8 +675,21 @@ public final class Cm2RankedStats {
 	private record Detail(long durationSeconds, long damage, long rounds) {
 	}
 
+	public record MatchBrief(String map, String date, int kills, int deaths, int assists,
+			long damage, long rounds) {
+	}
+
 	public record Stats(long kills, long deaths, long damage, long rounds,
-			long playtimeSeconds, long matches, boolean complete) {
+			long playtimeSeconds, long matches, boolean complete, List<MatchBrief> briefs) {
+		public Stats(long kills, long deaths, long damage, long rounds,
+				long playtimeSeconds, long matches, boolean complete) {
+			this(kills, deaths, damage, rounds, playtimeSeconds, matches, complete, List.of());
+		}
+
+		public Stats {
+			briefs = briefs == null ? List.of() : List.copyOf(briefs);
+		}
+
 		/** K/D как на сайте: при нуле смертей равен числу убийств. */
 		public double kd() {
 			return this.deaths > 0L ? this.kills / (double) this.deaths : this.kills;
