@@ -75,11 +75,11 @@ public final class RankedMatches {
 
 	private static List<Match> fetch(String nickname) throws IOException, InterruptedException {
 		String base = Cm2Api.API_URL + URLEncoder.encode(nickname, StandardCharsets.UTF_8);
-		List<JsonObject> entries = new ArrayList<>();
+		List<Match> matches = new ArrayList<>();
 		String cursor = null;
 		String url = base + "/extras?parts=matches";
 
-		for (int page = 0; page < MAX_PAGES && entries.size() < LIMIT; page++) {
+		for (int page = 0; page < MAX_PAGES && matches.size() < LIMIT; page++) {
 			JsonObject root = Cm2Api.getJson(url);
 			if (root == null) {
 				break;
@@ -96,18 +96,25 @@ public final class RankedMatches {
 					? data.getAsJsonArray("recent_matches") : null;
 			if (recent != null) {
 				for (JsonElement element : recent) {
-					if (element != null && element.isJsonObject()) {
-						JsonObject entry = element.getAsJsonObject();
-						if (TEMPLATE.equals(optString(entry, "template", ""))) {
-							entries.add(entry);
-							if (entries.size() >= LIMIT) {
-								break;
-							}
-						}
+					if (element == null || !element.isJsonObject()) {
+						continue;
+					}
+					JsonObject entry = element.getAsJsonObject();
+					if (!TEMPLATE.equals(optString(entry, "template", ""))) {
+						continue;
+					}
+					Match match = buildMatch(entry, nickname);
+					if (isZeroDraw(match)) {
+						// Матч 0:0 не учитываем и не показываем в списке.
+						continue;
+					}
+					matches.add(match);
+					if (matches.size() >= LIMIT) {
+						break;
 					}
 				}
 			}
-			if (entries.size() >= LIMIT) {
+			if (matches.size() >= LIMIT) {
 				break;
 			}
 			boolean hasNext = optBool(data, "has_next_page", false);
@@ -118,12 +125,12 @@ public final class RankedMatches {
 			cursor = nextCursor;
 			url = base + "/extras?first=25&cursor=" + URLEncoder.encode(cursor, StandardCharsets.UTF_8);
 		}
-
-		List<Match> matches = new ArrayList<>();
-		for (JsonObject entry : entries) {
-			matches.add(buildMatch(entry, nickname));
-		}
 		return matches;
+	}
+
+	private static boolean isZeroDraw(Match match) {
+		return match != null && match.scoreTeam1() != null && match.scoreTeam2() != null
+				&& match.scoreTeam1() == 0 && match.scoreTeam2() == 0;
 	}
 
 	private static Match buildMatch(JsonObject entry, String nickname) {

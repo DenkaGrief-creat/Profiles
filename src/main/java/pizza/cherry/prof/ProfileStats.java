@@ -737,6 +737,23 @@ public final class ProfileStats {
 	 * в обычные буквы и цифры. Обычный текст возвращается как есть.
 	 */
 	private static String decodeGlyphText(String text) {
+		String decoded = decodeGlyphTextPreserving(text);
+		if (decoded == null) {
+			return null;
+		}
+		return decoded.replace('\u00a0', ' ').replaceAll("\\s+", " ").trim();
+	}
+
+	/**
+	 * Раскодирует серверный шрифт, сохраняя пробелы и переводы строк. Нужно для
+	 * многострочных пакетов (шапка/подвал TAB и строки игроков), где важны границы строк.
+	 */
+	public static String decodeServerText(String text) {
+		String decoded = decodeGlyphTextPreserving(text);
+		return decoded == null ? null : decoded.replace('\u00a0', ' ');
+	}
+
+	private static String decodeGlyphTextPreserving(String text) {
 		if (text == null || text.isEmpty()) {
 			return text;
 		}
@@ -760,7 +777,7 @@ public final class ProfileStats {
 		if (!changed) {
 			return text;
 		}
-		return out.toString().replace('\u00a0', ' ').replaceAll("\\s+", " ").trim();
+		return out.toString();
 	}
 
 	/** Карта «кодовая точка шрифта → символ атласа» из ресурспака сервера. */

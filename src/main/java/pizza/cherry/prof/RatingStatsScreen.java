@@ -28,7 +28,7 @@ public class RatingStatsScreen extends Screen {
 	private static final int PLAYER_ICON_TEXTURE_SIZE = 16;
 	private static final int PLATE_Y = 32;
 	private static final int NEIGHBOR_ICON_SIZE = 22;
-	private static final int NEIGHBOR_ICON_Y = 181;
+	private static final int NEIGHBOR_ICON_Y = 134;
 	private static final int CARD_LOWER_X = 90;
 	private static final int CARD_CURRENT_X = 260;
 	private static final int CARD_HIGHER_X = 430;
@@ -36,11 +36,11 @@ public class RatingStatsScreen extends Screen {
 	private static final int BAR_RIGHT = 460;
 	private static final int BAR_Y = 113;
 	private static final int BAR_HEIGHT = 8;
-	private static final int STATS_TITLE_Y = 131;
-	private static final int STATS_CELL_Y = 143;
-	private static final int STATS_LEFT = 15;
-	private static final int STATS_RIGHT = 505;
-	private static final int STATS_CELL_WIDTH = 80;
+	private static final int STATS_TITLE_Y = 189;
+	private static final int STATS_CELL_Y = 201;
+	private static final int STATS_LEFT = 16;
+	private static final int STATS_RIGHT = 504;
+	private static final int STATS_CELL_WIDTH = 68;
 	private static final int STATS_CELL_HEIGHT = 28;
 	private static final int STATS_CELL_GAP = 2;
 	private static final int DIVIDER_Y = 237;
@@ -176,10 +176,12 @@ public class RatingStatsScreen extends Screen {
 		renderFooter(context, x, y);
 	}
 
-	/** Статистика игрока именно на рейтинге (PO) с cm2news — под полосой PO. */
+	/** Статистика игрока именно на рейтинге (PO): игра + cm2news — под званиями. */
 	private void renderRankedStats(DrawContext context, int x, int y) {
 		Cm2RankedStats.State state = Cm2RankedStats.get(this.nickname);
 		Cm2RankedStats.Stats stats = state.stats();
+		long scannedAt = state.status() == Cm2RankedStats.Status.READY ? state.updatedAt() : 0L;
+		LocalMatchStats.Combined combined = LocalMatchStats.combined(this.nickname, stats, scannedAt);
 		String title = Lang.get("cherryprof.rating.stats.title");
 		text(context, fit(title, 300, 1.0F), x + STATS_LEFT, y + STATS_TITLE_Y, 1.0F, LABEL_COLOR);
 
@@ -205,7 +207,8 @@ public class RatingStatsScreen extends Screen {
 		text(context, caption, x + STATS_RIGHT - scaledWidth(caption, 1.0F), y + STATS_TITLE_Y,
 				1.0F, captionColor);
 
-		boolean pending = stats == null && (state.status() == Cm2RankedStats.Status.LOADING
+		boolean hasData = stats != null || combined.hasData();
+		boolean pending = !hasData && (state.status() == Cm2RankedStats.Status.LOADING
 				|| state.status() == Cm2RankedStats.Status.IDLE);
 		String placeholder = pending ? "\u2026" : "\u2014";
 		String[] labels = {
@@ -213,22 +216,25 @@ public class RatingStatsScreen extends Screen {
 				Lang.get("cherryprof.rating.stats.deaths"),
 				Lang.get("cherryprof.rating.stats.kd"),
 				Lang.get("cherryprof.rating.stats.adr"),
+				Lang.get("cherryprof.rating.stats.hs"),
 				Lang.get("cherryprof.rating.stats.playtime"),
 				Lang.get("cherryprof.rating.stats.matches")
 		};
 		String[] values = new String[labels.length];
-		if (stats == null) {
+		if (!hasData) {
 			for (int i = 0; i < values.length; i++) {
 				values[i] = placeholder;
 			}
 		} else {
-			values[0] = ProfileStats.formatNumber(stats.kills());
-			values[1] = ProfileStats.formatNumber(stats.deaths());
-			values[2] = stats.matches() > 0L ? String.format(Locale.ROOT, "%.2f", stats.kd()) : "\u2014";
-			values[3] = stats.matches() > 0L && stats.rounds() > 0L
-					? String.format(Locale.ROOT, "%.1f", stats.adr()) : "\u2014";
-			values[4] = durationText(stats.playtimeSeconds());
-			values[5] = ProfileStats.formatNumber(stats.matches());
+			values[0] = ProfileStats.formatNumber(combined.kills());
+			values[1] = ProfileStats.formatNumber(combined.deaths());
+			values[2] = combined.matches() > 0L
+					? String.format(Locale.ROOT, "%.2f", combined.kd()) : "\u2014";
+			values[3] = combined.matches() > 0L && combined.rounds() > 0L
+					? String.format(Locale.ROOT, "%.1f", combined.adr()) : "\u2014";
+			values[4] = combined.hasHeadshot() ? combined.headshotPercent() + "%" : "\u2014";
+			values[5] = combined.hasPlaytime() ? durationText(combined.playtimeSeconds()) : placeholder;
+			values[6] = ProfileStats.formatNumber(combined.matches());
 		}
 		for (int i = 0; i < labels.length; i++) {
 			int cellX = x + STATS_LEFT + i * (STATS_CELL_WIDTH + STATS_CELL_GAP);

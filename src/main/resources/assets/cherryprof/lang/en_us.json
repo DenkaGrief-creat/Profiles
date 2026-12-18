@@ -96,6 +96,7 @@
   "cherryprof.rating.stats.deaths": "DEATHS",
   "cherryprof.rating.stats.kd": "K/D",
   "cherryprof.rating.stats.adr": "ADR",
+  "cherryprof.rating.stats.hs": "HS%",
   "cherryprof.rating.stats.playtime": "PO TIME",
   "cherryprof.rating.stats.matches": "PO MATCHES",
   "cherryprof.rating.stats.minutes": "min",
