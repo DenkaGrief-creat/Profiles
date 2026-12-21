@@ -134,6 +134,8 @@
   "cherryprof.error.notFound": "Игрок не найден на cherry.pizza",
   "cherryprof.error.http": "Сайт ответил HTTP %s",
   "cherryprof.error.noConnection": "Нет соединения с cherry.pizza",
+  "cherryprof.error.fallback.notFound": "Игрок не найден на cherry.pizza и cm2news.xyz",
+  "cherryprof.error.fallback.noConnection": "Нет соединения с cherry.pizza и cm2news.xyz",
   "cherryprof.error.interrupted": "Загрузка прервана",
   "cherryprof.error.parse": "Не удалось прочитать ответ сайта",
   "cherryprof.error.site": "Сайт вернул ошибку: %s",
