@@ -1,22 +1,26 @@
-# Cherry Profile
+# Profiles
 
-Клиентский мод для Minecraft **1.21.11 (Fabric)**. Команда `/profile <nickname>`
-(или короткая `/p <nickname>`) открывает карточку игрока с сайта
-[cherry.pizza](https://cherry.pizza). Пока печатаешь ник, мод подсказывает
-существующие ники, как обычные команды.
+Клиентский мод для Minecraft **1.21.11 (Fabric)**, который открывает профили
+игроков с [cherry.pizza](https://cherry.pizza) прямо в игре. Команда
+`/profile <nickname>` (или короткая `/p <nickname>`) показывает карточку
+игрока; пока печатаешь ник, мод подсказывает существующие ники, как обычные
+команды.
 
 Мод работает только на клиенте. Сервер мод не видит, поэтому команда работает
 на любом сервере и в одиночной игре.
 
+Версия для Minecraft 26.1 лежит в ветке
+[`mc26.1`](https://github.com/DenkaGrief-creat/cherry-prof/tree/mc26.1).
+
 ## Команды
 
-```
-/profile             профиль самого игрока
-/profile <nickname>  профиль любого игрока
-/p <nickname>        то же самое, коротко
-/compare <a> <b>     сравнение двух профилей
-/top [kills|deaths|playtime]  топ-200 игроков, 10 на странице
-```
+| Команда | Что делает |
+| --- | --- |
+| `/profile` | профиль самого игрока |
+| `/profile <nickname>` | профиль любого игрока |
+| `/p <nickname>` | то же самое, коротко |
+| `/compare <a> <b>` | сравнение двух профилей |
+| `/top [kills\|deaths\|playtime]` | топ-200 игроков, 10 на странице |
 
 ## Что показывает окно
 
@@ -26,11 +30,20 @@
 - верхний ник (display name) и нижний ник (логин);
 - клан и страну с [cm2news.xyz](https://cm2news.xyz);
 - шкалу K/D: дуга или полоса, по центру число K/D;
-- статистику в рамках: точность, рейтинг (из ответа сервера `/stats`, иначе MMR
-  с сайта; рядом со значением — значок ранга: ступени I–III, ТОП-1…ТОП-10 или no_rank), время в игре, нанесённый урон, поставленные и раздефанные бомбы,
-  выстрелы, число матчей из `/stats`, поднятые предметы;
-- шкалу до следующего звания — тонкая полоса внизу рамки рейтинга и остаток очков
-  в подсказке (пороги званий в `RankLadder.java`, часть из них — оценка).
+- статистику в рамках: точность (убийства / выстрелы), рейтинг (из ответа
+  сервера `/stats`, иначе MMR с сайта; рядом со значением — значок ранга:
+  ступени I–III, ТОП-1…ТОП-10 или no_rank), время в игре, нанесённый урон,
+  поставленные и раздефанные бомбы, выстрелы, число матчей из `/stats`,
+  поднятые предметы;
+- шкалу до следующего звания — тонкая полоса внизу рамки рейтинга и остаток
+  очков в подсказке (пороги званий в `RankLadder.java`, часть из них — оценка).
+
+Клик по блоку рейтинга открывает экран **статистики рейтинга**: лестницу
+званий с прогрессом в PO до следующего звания и последние матчи ranked
+competitive de. Экран обновляется клавишей **R** или **F5**.
+
+Окно появляется плавно, цифры и полоса заполняются анимацией — в том числе
+когда профиль взят из кеша.
 
 Внизу окна видно, когда профиль был обновлён. Нажми **R** или **F5** — профиль
 загрузится заново, в обход памяти.
@@ -85,8 +98,11 @@
 
 1. Поставь Fabric Loader для 1.21.11.
 2. Положи `fabric-api` в папку `mods`.
-3. Положи `cherry-profile-1.5.5.jar` в папку `mods`.
+3. Положи `cherry-profile-1.6.0.jar` в папку `mods`.
 4. Запусти игру.
+
+Готовый файл можно взять в
+[GitHub Releases](https://github.com/DenkaGrief-creat/cherry-prof/releases).
 
 ## Языки
 
@@ -122,7 +138,8 @@
 ./gradlew build
 ```
 
-Готовый мод лежит в `build/libs/cherry-profile-1.5.5.jar`. Для сборки нужен JDK 25 (код компилируется под Java 21).
+Готовый мод лежит в `build/libs/cherry-profile-1.6.0.jar`. Для сборки нужен
+JDK 25 (код компилируется под Java 21).
 
 ## Вторая версия (26.1)
 
@@ -138,4 +155,31 @@ python scripts/port-to-1.21.py   # 26.1 → 1.21.11
 
 ## Лицензия
 
-MIT.
+MIT. Полный текст — в файле [`LICENSE`](LICENSE).
+
+## English
+
+**Profiles** is a client-side Fabric mod for **Minecraft 1.21.11** that
+opens player profiles from [cherry.pizza](https://cherry.pizza) in-game.
+Use `/profile [nickname]` (or `/p [nickname]`), `/compare <a> <b>` and
+`/top [kills|deaths|playtime]`. It works on any server and in singleplayer; the
+server doesn't need the mod.
+
+Features: profile card with avatar, registration date, PRIME/MODERATOR/ADMIN
+badge, clan and country, K/D bar or arc, statistics with rank icons; click the
+rating block to open rating statistics with the PO rank ladder and recent
+ranked competitive de matches; nickname suggestions; `/compare`; `/top` with
+200 players (10 per page); settings for hue, opacity, window size, K/D style,
+hidden blocks, rating source and button sounds; Russian and English UI;
+5-minute profile/avatar cache and 15-minute `/stats` cache in
+`%LOCALAPPDATA%\Profiles`; update check via GitHub Releases.
+
+Requirements: Minecraft 1.21.11, Fabric Loader 0.20.1+, Fabric API, Java 21+.
+Install: put Fabric API and `cherry-profile-1.6.0.jar` into the `mods` folder.
+
+Minecraft 26.1 version: branch [`mc26.1`](https://github.com/DenkaGrief-creat/cherry-prof/tree/mc26.1)
+(`cherry-profile-1.6.0+26.1.jar`, Java 25+, Fabric Loader 0.18.4+).
+
+Links: [GitHub](https://github.com/DenkaGrief-creat/cherry-prof) ·
+[Releases](https://github.com/DenkaGrief-creat/cherry-prof/releases) ·
+[cherry.pizza](https://cherry.pizza). License: MIT (see [`LICENSE`](LICENSE)).
