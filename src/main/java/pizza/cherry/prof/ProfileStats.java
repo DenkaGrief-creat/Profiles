@@ -89,6 +89,8 @@ public final class ProfileStats {
 
 	/** Последний ник, для которого сервер не знает команду /stats (чтобы не спамить в лог). */
 	private static String noCommandNickname;
+	/** Ники, для которых уже идёт запрос к cm2news ranked API. */
+	private static final Set<String> CM2_RANKED_IN_FLIGHT = ConcurrentHashMap.newKeySet();
 
 	/** Сколько времени закрывать серверное окно, которое /stats открывает вместо профиля. */
 	private static long screenGuardUntil;
@@ -188,20 +190,40 @@ public final class ProfileStats {
 			return;
 		}
 
+		String key = nick.toLowerCase(Locale.ROOT);
+		long now = System.currentTimeMillis();
+		Saved cached = SAVED.get(key);
+		if (!force && cached != null && now - cached.updatedAt < CACHE_MS
+				&& (cached.hasRating() || cached.hasRank())) {
+			return;
+		}
+
+		// Основной источник — cm2news ranked API; если он не дал данных, фоллбэк на /stats.
+		requestCm2Ranked(nick, force, true);
+	}
+
+	/** Фоллбэк: запрос рейтинга серверной командой /stats. */
+	private static void requestServerStats(String nickname, boolean force) {
+		String nick = normalize(nickname);
+		if (nick == null) {
+			return;
+		}
+		if (!ProfileConfig.get().serverRating()) {
+			return;
+		}
+
 		MinecraftClient client = MinecraftClient.getInstance();
 		var handler = client.getNetworkHandler();
 		if (handler == null || client.player == null) {
 			return;
 		}
 
-		// Не отправляем /stats, если сервер такую команду не зарегистрировал:
-		// иначе в чат придёт «Unknown command», а рейтинга всё равно не будет.
 		var dispatcher = handler.getCommandDispatcher();
 		if (dispatcher == null || dispatcher.getRoot().getChild("stats") == null) {
 			if (!nick.equalsIgnoreCase(noCommandNickname)) {
 				noCommandNickname = nick;
 				CherryProfileClient.LOGGER.info(
-						"Профиль {}: на сервере нет команды /stats, рейтинг будет с сайта", nick);
+						"Профиль {}: на сервере нет команды /stats, серверный фоллбэк недоступен", nick);
 			}
 			return;
 		}
@@ -241,7 +263,6 @@ public final class ProfileStats {
 		}
 
 		CherryProfileClient.LOGGER.info("Профиль {}: запрашиваю рейтинг командой /stats {}", nick, nick);
-		// Наше окно уже открыто — запоминаем его, чтобы вернуть после серверного.
 		Screen current = client.currentScreen;
 		if (current instanceof ProfileScreen || current instanceof ProfileSettingsScreen
 				|| current instanceof CompareScreen || current instanceof RatingStatsScreen
@@ -1021,6 +1042,117 @@ public final class ProfileStats {
 		} catch (Exception exception) {
 			CherryProfileClient.LOGGER.warn("Файл статистики с сервера не сохранён", exception);
 		}
+	}
+
+	private static String optString(JsonObject object, String key) {
+		JsonElement element = object == null ? null : object.get(key);
+		if (element == null || element.isJsonNull()) {
+			return null;
+		}
+		try {
+			String value = element.getAsString();
+			return value == null || value.isBlank() ? null : value;
+		} catch (Exception ignored) {
+			return null;
+		}
+	}
+
+	private static boolean optBoolean(JsonObject object, String key, boolean fallback) {
+		JsonElement element = object == null ? null : object.get(key);
+		if (element == null || element.isJsonNull()) {
+			return fallback;
+		}
+		try {
+			return element.getAsBoolean();
+		} catch (Exception ignored) {
+			return fallback;
+		}
+	}
+
+	private static Long optLong(JsonObject object, String key) {
+		JsonElement element = object == null ? null : object.get(key);
+		if (element == null || element.isJsonNull()) {
+			return null;
+		}
+		try {
+			return element.getAsLong();
+		} catch (Exception ignored) {
+			try {
+				return Long.parseLong(element.getAsString().trim());
+			} catch (Exception ignored2) {
+				return null;
+			}
+		}
+	}
+
+	/**
+	 * Основной источник рейтинга: cm2news ranked API.
+	 * Если данных нет и включён фоллбэк, пробуем серверную команду /stats.
+	 */
+	private static void requestCm2Ranked(String nickname, boolean force, boolean fallbackToServerStats) {
+		String nick = normalize(nickname);
+		if (nick == null) {
+			return;
+		}
+		String key = nick.toLowerCase(Locale.ROOT);
+		long now = System.currentTimeMillis();
+		Saved cached = SAVED.get(key);
+		if (!force && cached != null && now - cached.updatedAt < CACHE_MS
+				&& (cached.hasRating() || cached.hasRank())) {
+			return;
+		}
+		if (!CM2_RANKED_IN_FLIGHT.add(key)) {
+			return;
+		}
+
+		Cm2Api.submit(() -> {
+			boolean gotData = false;
+			try {
+				String url = Cm2Api.API_URL + java.net.URLEncoder.encode(nick, StandardCharsets.UTF_8) + "/ranked";
+				JsonObject root = Cm2Api.getJson(url);
+				if (root != null && "ok".equals(optString(root, "status"))) {
+					JsonObject data = root.has("data") && root.get("data").isJsonObject()
+							? root.getAsJsonObject("data") : null;
+					JsonObject ranked = data != null && data.has("ranked_v2") && data.get("ranked_v2").isJsonObject()
+							? data.getAsJsonObject("ranked_v2") : null;
+					if (ranked != null && optBoolean(ranked, "available", false)) {
+						JsonObject profile = ranked.has("profile") && ranked.get("profile").isJsonObject()
+								? ranked.getAsJsonObject("profile") : null;
+						if (profile != null) {
+							Long rating = optLong(profile, "rating");
+							Long playMatch = optLong(profile, "play_match");
+							if (rating != null || playMatch != null) {
+								Saved saved = SAVED.computeIfAbsent(key, ignored -> new Saved());
+								if (rating != null) {
+									saved.rating = rating;
+								}
+								if (playMatch != null) {
+									saved.matches = playMatch;
+								}
+								saved.error = null;
+								saved.updatedAt = System.currentTimeMillis();
+								saveDisk();
+								gotData = true;
+								CherryProfileClient.LOGGER.info("Профиль {}: рейтинг взят из cm2news ranked API (рейтинг {}, матчей {})",
+										nick, saved.rating, saved.matches);
+							}
+						}
+					}
+				}
+			} catch (Exception e) {
+				CherryProfileClient.LOGGER.warn("Профиль {}: ranked API cm2news не сработал: {}", nick, e.toString());
+			} finally {
+				CM2_RANKED_IN_FLIGHT.remove(key);
+			}
+
+			if (!gotData && fallbackToServerStats) {
+				CherryProfileClient.LOGGER.info("Профиль {}: cm2news ranked API не дал данных, пробую /stats", nick);
+				MinecraftClient client = MinecraftClient.getInstance();
+				if (client != null) {
+					client.execute(() -> requestServerStats(nick, force));
+				}
+			}
+		});
 	}
 
 	public static boolean isPending(String nickname) {
