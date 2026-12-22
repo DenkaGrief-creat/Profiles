@@ -41,11 +41,11 @@ public class ProfileScreen extends Screen {
 	private static final int AVATAR_SIZE = 110;
 	private static final int AVATAR_X = 15;
 	private static final int AVATAR_Y = 12;
-	private static final int REG_DATE_Y = 125;
+	private static final int REG_DATE_Y = 146;
 	private static final int PRIME_Y = 137;
-	private static final int TOP_NAME_Y = 153;
-	private static final int BOTTOM_NAME_Y = 172;
-	private static final int EXTRA_LEFT_Y = 183;
+	private static final int TOP_NAME_Y = 157;
+	private static final int BOTTOM_NAME_Y = 176;
+	private static final int EXTRA_LEFT_Y = 188;
 
 	// Правая колонка: шкала K/D и сетка статистики в рамках.
 	private static final int CONTENT_LEFT = LEFT_WIDTH + 12;
@@ -139,6 +139,12 @@ public class ProfileScreen extends Screen {
 	private int frameWidth;
 	private int frameHeight;
 	private boolean frameRequested;
+
+	private Identifier flagId;
+	private int flagWidth;
+	private int flagHeight;
+	private boolean flagRequested;
+	private String flagCode;
 
 	private long copiedUntil;
 	private String copiedNick = "";
@@ -258,6 +264,9 @@ public class ProfileScreen extends Screen {
 		if (value.hasFrame()) {
 			requestFrame(value.avatarFrameUrl());
 		}
+		if (value.hasCountry()) {
+			requestFlag(value.countryCode());
+		}
 	}
 
 	private void requestBackground(String url) {
@@ -297,7 +306,7 @@ public class ProfileScreen extends Screen {
 			this.backgroundHeight = image.getHeight();
 			this.backgroundId = id;
 		} catch (Exception e) {
-			CherryProfileClient.LOGGER.warn("Не удалось подготовить фон профиля", e);
+			CherryProfileClient.LOGGER.warn("Не удалось подготовить фон профиля: {}", e.toString());
 		}
 	}
 
@@ -338,7 +347,52 @@ public class ProfileScreen extends Screen {
 			this.frameHeight = image.getHeight();
 			this.frameId = id;
 		} catch (Exception e) {
-			CherryProfileClient.LOGGER.warn("Не удалось подготовить рамку профиля", e);
+			CherryProfileClient.LOGGER.warn("Не удалось подготовить рамку профиля: {}", e.toString());
+		}
+	}
+
+	private void requestFlag(String countryCode) {
+		if (this.flagRequested || countryCode == null || countryCode.isBlank()) {
+			return;
+		}
+		String code = countryCode.trim().toLowerCase(Locale.ROOT);
+		this.flagCode = code;
+		// Флаги отдаются статикой cm2news: /static/flags/16x12/<code>.png
+		String url = "https://cm2news.xyz/static/flags/16x12/" + code + ".png";
+		byte[] cached = ProfileCache.avatar(url);
+		if (cached != null) {
+			applyFlag(cached, url);
+			return;
+		}
+		this.flagRequested = true;
+		ProfileApi.loadImage(url,
+				bytes -> MinecraftClient.getInstance().execute(() -> {
+					ProfileCache.putAvatar(url, bytes);
+					applyFlag(bytes, url);
+				}),
+				error -> CherryProfileClient.LOGGER.debug("Профиль {}: флаг {} не загружен — {}",
+						this.requestedName, code, error));
+	}
+
+	private void applyFlag(byte[] bytes, String url) {
+		try {
+			NativeImage image = readImage(bytes, url);
+			if (image == null || image.getWidth() <= 0 || image.getHeight() <= 0) {
+				if (image != null) image.close();
+				return;
+			}
+			if (this.flagId != null) {
+				MinecraftClient.getInstance().getTextureManager().destroyTexture(this.flagId);
+				this.flagId = null;
+			}
+			Identifier id = Identifier.of(CherryProfileClient.MOD_ID, "flag/" + TEXTURE_COUNTER.incrementAndGet());
+			MinecraftClient.getInstance().getTextureManager()
+					.registerTexture(id, new NativeImageBackedTexture(() -> "cherryprof-flag", image));
+			this.flagWidth = image.getWidth();
+			this.flagHeight = image.getHeight();
+			this.flagId = id;
+		} catch (Exception e) {
+			CherryProfileClient.LOGGER.debug("Не удалось подготовить флаг: {}", e.toString());
 		}
 	}
 
@@ -367,7 +421,12 @@ public class ProfileScreen extends Screen {
 			}
 			return Files.readAllBytes(output);
 		} catch (Exception e) {
-			CherryProfileClient.LOGGER.warn("Не удалось извлечь кадр через ffmpeg: {}", e.toString());
+			String msg = e.toString();
+			if (msg.contains("Cannot run program \"ffmpeg\"") || msg.contains("No such file")) {
+				CherryProfileClient.LOGGER.debug("ffmpeg не найден, кадр видео-фона не извлечён");
+			} else {
+				CherryProfileClient.LOGGER.warn("Не удалось извлечь кадр через ffmpeg: {}", msg);
+			}
 			return null;
 		} finally {
 			try {
@@ -607,7 +666,7 @@ public class ProfileScreen extends Screen {
 			centeredText(context, Lang.get("cherryprof.profile.copied"), x + LEFT_WIDTH / 2, y + 217, 1.0F,
 					GOOD_COLOR, this.windowAlpha);
 		}
-		renderTooltip(context, x, y, mouseX, mouseY);
+		// renderTooltip(context, x, y, mouseX, mouseY); // Disabled tooltips (всратые ужс)
 	}
 
 	private void renderAvatar(DrawContext context, int x, int y, float alpha) {
@@ -633,13 +692,17 @@ public class ProfileScreen extends Screen {
 			centeredText(context, letter, boxX + AVATAR_SIZE / 2, boxY + AVATAR_SIZE / 2 - 14, 4.0F, accent(), alpha);
 		}
 
-		// Рамка аватара поверх фото (если есть).
+		// Рамка аватара поверх фото. На сайте рамка — картинка 224x224,
+		// нарисованная по центру поверх аватара 180x180 в натуральном размере
+		// (выходит за края примерно на 22px с каждой стороны). Держим тот же масштаб.
 		if (this.frameId != null && this.frameWidth > 0 && this.frameHeight > 0) {
-			int frameSize = AVATAR_SIZE + 8;
-			int fx = boxX - 4;
-			int fy = boxY - 4;
+			float scale = (float) AVATAR_SIZE / 180.0F;
+			int drawW = Math.round(this.frameWidth * scale);
+			int drawH = Math.round(this.frameHeight * scale);
+			int fx = boxX + (AVATAR_SIZE - drawW) / 2;
+			int fy = boxY + (AVATAR_SIZE - drawH) / 2;
 			context.drawTexture(RenderPipelines.GUI_TEXTURED, this.frameId, fx, fy, 0.0F, 0.0F,
-					frameSize, frameSize, this.frameWidth, this.frameHeight,
+					drawW, drawH, this.frameWidth, this.frameHeight,
 					this.frameWidth, this.frameHeight, withAlpha(0xFFFFFFFF, alpha));
 		}
 	}
@@ -654,21 +717,31 @@ public class ProfileScreen extends Screen {
 				: Lang.get("cherryprof.profile.registered", date);
 		centeredText(context, dateLine, centerX, y + REG_DATE_Y, 1.0F, HINT_COLOR, alpha);
 
-		// Плашка прямо под датой: PRIME, MODERATOR или ADMIN — как на сайте.
-		String badge = this.data.badgeText();
-		if (badge != null) {
-			int chipWidth = this.textRenderer.getWidth(badge) + 10;
-			int chipX = centerX - chipWidth / 2;
-			context.fill(chipX, y + PRIME_Y, chipX + chipWidth, y + PRIME_Y + 13, bg(withAlpha(chipBg(), alpha)));
-			context.fill(chipX, y + PRIME_Y + 12, chipX + chipWidth, y + PRIME_Y + 13, withAlpha(accent(), alpha));
-			centeredText(context, badge, centerX, y + PRIME_Y + 3, 1.0F, accent(), alpha);
-		}
-
 		String top = fit(this.data.topName(), LEFT_WIDTH - 14, 2.0F);
 		centeredText(context, top, centerX, y + TOP_NAME_Y, 2.0F, TEXT_COLOR, alpha);
 
-		String bottom = fit(this.data.bottomName(), LEFT_WIDTH - 14, 1.0F);
-		centeredText(context, bottom, centerX, y + BOTTOM_NAME_Y, 1.0F, LABEL_COLOR, alpha);
+		// Никнейм + статус справа от него (под дисплейнеймом).
+		String bottom = this.data.bottomName();
+		String badge = this.data.badgeText();
+		if (badge == null) {
+			centeredText(context, fit(bottom, LEFT_WIDTH - 14, 1.0F), centerX, y + BOTTOM_NAME_Y, 1.0F, LABEL_COLOR, alpha);
+			return;
+		}
+
+		int gap = 5;
+		int chipWidth = this.textRenderer.getWidth(badge) + 8;
+		int nickMax = Math.max(24, LEFT_WIDTH - 14 - chipWidth - gap);
+		bottom = fit(bottom, nickMax, 1.0F);
+		int nickWidth = this.textRenderer.getWidth(bottom);
+		int total = nickWidth + gap + chipWidth;
+		int startX = centerX - total / 2;
+		text(context, bottom, startX, y + BOTTOM_NAME_Y, 1.0F, LABEL_COLOR, alpha);
+
+		int chipX = startX + nickWidth + gap;
+		int chipY = y + BOTTOM_NAME_Y - 2;
+		context.fill(chipX, chipY, chipX + chipWidth, chipY + 12, bg(withAlpha(chipBg(), alpha)));
+		context.fill(chipX, chipY + 11, chipX + chipWidth, chipY + 12, withAlpha(accent(), alpha));
+		text(context, badge, chipX + 4, chipY + 2, 1.0F, accent(), alpha);
 	}
 
 	/** Клан и страна — компактной строкой под ником. */
@@ -683,7 +756,14 @@ public class ProfileScreen extends Screen {
 
 		String country = this.extra.countryCode();
 		String clan = this.extra.hasClan() ? this.extra.clanText() : Lang.get("cherryprof.profile.noClan");
-		int chipWidth = country == null ? 0 : this.textRenderer.getWidth(country) + 7;
+		boolean hasFlag = country != null && this.flagId != null && this.flagWidth > 0 && this.flagHeight > 0
+				&& this.flagCode != null && this.flagCode.equalsIgnoreCase(country);
+		int flagW = 0;
+		int flagH = 10;
+		if (hasFlag) {
+			flagW = Math.max(10, Math.round(flagH * (this.flagWidth / (float) this.flagHeight)));
+		}
+		int chipWidth = country == null ? 0 : (hasFlag ? flagW : this.textRenderer.getWidth(country) + 7);
 		int gap = country == null ? 0 : 6;
 		int clanWidth = this.textRenderer.getWidth(clan);
 		int totalWidth = chipWidth + gap + clanWidth;
@@ -695,8 +775,16 @@ public class ProfileScreen extends Screen {
 
 		int cursor = centerX - totalWidth / 2;
 		if (country != null) {
-			context.fill(cursor, rowY - 2, cursor + chipWidth, rowY + 11, bg(withAlpha(fieldBg(), alpha)));
-			text(context, country, cursor + 3, rowY, 1.0F, 0xFFB9C6D2, alpha);
+			if (hasFlag) {
+				int fy = rowY - 1;
+				context.fill(cursor - 1, fy - 1, cursor + flagW + 1, fy + flagH + 1, bg(withAlpha(dividerColor(), alpha)));
+				context.drawTexture(RenderPipelines.GUI_TEXTURED, this.flagId, cursor, fy, 0.0F, 0.0F,
+						flagW, flagH, this.flagWidth, this.flagHeight,
+						this.flagWidth, this.flagHeight, withAlpha(0xFFFFFFFF, alpha));
+			} else {
+				context.fill(cursor, rowY - 2, cursor + chipWidth, rowY + 11, bg(withAlpha(fieldBg(), alpha)));
+				text(context, country, cursor + 3, rowY, 1.0F, 0xFFB9C6D2, alpha);
+			}
 			cursor += chipWidth + gap;
 		}
 		text(context, clan, cursor, rowY, 1.0F, this.extra.hasClan() ? accent() : HINT_COLOR, alpha);
@@ -961,21 +1049,21 @@ public class ProfileScreen extends Screen {
 				GOOD_COLOR, alpha, "cherryprof.tip.accuracy");
 		ratingBox(context, x + STAT_COLUMN_2_X, y + STAT_ROW_1_Y, alpha, mouseX, mouseY);
 		statBox(context, x + STAT_COLUMN_3_X, y + STAT_ROW_1_Y, "cherryprof.profile.playtime",
-				playtimeText(shownMinutes), TEXT_COLOR, alpha, "cherryprof.tip.playtime");
+				playtimeText(shownMinutes), accent(), alpha, "cherryprof.tip.playtime");
 
 		statBox(context, x + CONTENT_LEFT, y + STAT_ROW_2_Y, "cherryprof.profile.damage",
-				formatCount(Math.round(this.data.damage() * count)), accent(), alpha, "cherryprof.tip.damage");
+				formatCount(Math.round(this.data.damage() * count)), TEXT_COLOR, alpha, "cherryprof.tip.damage");
 		statBox(context, x + STAT_COLUMN_2_X, y + STAT_ROW_2_Y, "cherryprof.profile.bombsPlanted",
-				formatCount(Math.round(this.data.bombPlants() * count)), accent(), alpha, "cherryprof.tip.bombsPlanted");
+				formatCount(Math.round(this.data.bombPlants() * count)), TEXT_COLOR, alpha, "cherryprof.tip.bombsPlanted");
 		statBox(context, x + STAT_COLUMN_3_X, y + STAT_ROW_2_Y, "cherryprof.profile.bombsDefused",
-				formatCount(Math.round(this.data.bombDefuses() * count)), accent(), alpha, "cherryprof.tip.bombsDefused");
+				formatCount(Math.round(this.data.bombDefuses() * count)), TEXT_COLOR, alpha, "cherryprof.tip.bombsDefused");
 
 		statBox(context, x + CONTENT_LEFT, y + STAT_ROW_3_Y, "cherryprof.profile.shots",
 				formatCount(Math.round(this.data.shots() * count)), TEXT_COLOR, alpha, "cherryprof.tip.shots");
 		Long matches = ProfileStats.matches(this.requestedName);
 		String matchesText = matches == null ? "—" : formatCount(Math.round(matches * count));
 		statBox(context, x + STAT_COLUMN_2_X, y + STAT_ROW_3_Y, "cherryprof.profile.matches",
-				matchesText, TEXT_COLOR, alpha, "cherryprof.tip.matches");
+				matchesText, accent(), alpha, "cherryprof.tip.matches");
 		statBox(context, x + STAT_COLUMN_3_X, y + STAT_ROW_3_Y, "cherryprof.profile.picks",
 				formatCount(Math.round(this.data.pickups() * count)), TEXT_COLOR, alpha, "cherryprof.tip.picks");
 	}
@@ -1075,13 +1163,29 @@ public class ProfileScreen extends Screen {
 		int valueX = x + 6;
 		int valueWidth = STAT_BOX_WIDTH - 12;
 		// Значок всегда есть: если звания нет, рисуется тёмный значок no_rank.
-		Identifier icon = RankIcons.icon(ProfileStats.rank(this.requestedName));
+		String rankName = ProfileStats.rank(this.requestedName);
+		Identifier icon;
+		if (rankName != null && !rankName.isBlank()) {
+			icon = RankIcons.icon(rankName);
+		} else {
+			String iconName = RankIcons.NO_RANK;
+			Long pts = ProfileStats.points(this.requestedName);
+			if (pts != null) {
+				RankLadder.Position pos = RankLadder.around(null, pts);
+				if (pos != null && pos.icon() != null) {
+					iconName = pos.icon();
+				}
+			}
+			icon = RankIcons.iconFromName(iconName);
+		}
 		context.drawTexture(RenderPipelines.GUI_TEXTURED, icon, x + 6, y + 12, 0.0F, 0.0F,
 				RANK_ICON_SIZE, RANK_ICON_SIZE, RANK_ICON_TEXTURE_SIZE, RANK_ICON_TEXTURE_SIZE,
 				RANK_ICON_TEXTURE_SIZE, RANK_ICON_TEXTURE_SIZE, withAlpha(0xFFFFFFFF, alpha));
 		valueX += RANK_ICON_SIZE + 3;
 		valueWidth -= RANK_ICON_SIZE + 3;
-		text(context, fit(value, valueWidth, 1.5F), valueX, y + 12, 1.5F, accent(), alpha);
+		// "Калибровка 0/5" длинная — уменьшаем масштаб, чтобы влезло в рамку.
+		float valueScale = value != null && value.length() > 8 ? 1.0F : 1.5F;
+		text(context, fit(value, valueWidth, valueScale), valueX, y + 12, valueScale, accent(), alpha);
 
 		// Шкала до следующего звания — тонкая полоса внизу рамки рейтинга.
 		RankLadder.Progress progress = RankLadder.progress(ProfileStats.rank(this.requestedName),
@@ -1360,6 +1464,7 @@ public class ProfileScreen extends Screen {
 		this.avatarRequested = false;
 		this.backgroundRequested = false;
 		this.frameRequested = false;
+		this.flagRequested = false;
 		if (this.backgroundId != null) {
 			MinecraftClient.getInstance().getTextureManager().destroyTexture(this.backgroundId);
 			this.backgroundId = null;
@@ -1367,6 +1472,10 @@ public class ProfileScreen extends Screen {
 		if (this.frameId != null) {
 			MinecraftClient.getInstance().getTextureManager().destroyTexture(this.frameId);
 			this.frameId = null;
+		}
+		if (this.flagId != null) {
+			MinecraftClient.getInstance().getTextureManager().destroyTexture(this.flagId);
+			this.flagId = null;
 		}
 		this.errorMessage = "";
 		this.state = State.LOADING;
@@ -1402,6 +1511,10 @@ public class ProfileScreen extends Screen {
 		if (this.frameId != null) {
 			MinecraftClient.getInstance().getTextureManager().destroyTexture(this.frameId);
 			this.frameId = null;
+		}
+		if (this.flagId != null) {
+			MinecraftClient.getInstance().getTextureManager().destroyTexture(this.flagId);
+			this.flagId = null;
 		}
 		super.close();
 	}

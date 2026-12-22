@@ -124,7 +124,9 @@ public class RatingStatsScreen extends Screen {
 	private void renderContent(DrawContext context, int x, int y) {
 		long value = value();
 		String rank = ProfileStats.rank(this.nickname);
-		RankLadder.Position position = RankLadder.around(rank, value);
+		boolean calibration = ProfileStats.isCalibration(this.nickname);
+		Long points = ProfileStats.points(this.nickname);
+		RankLadder.Position position = calibration ? null : RankLadder.around(rank, points != null ? points : value);
 		Identifier playerIcon = RankIcons.iconFromName(position != null ? position.icon() : RankIcons.iconName(rank));
 		int plateX = x + CARD_CURRENT_X - PLATE_SIZE / 2;
 		int plateY = y + PLATE_Y;
@@ -134,10 +136,12 @@ public class RatingStatsScreen extends Screen {
 				PLAYER_ICON_SIZE, PLAYER_ICON_SIZE, PLAYER_ICON_TEXTURE_SIZE, PLAYER_ICON_TEXTURE_SIZE,
 				PLAYER_ICON_TEXTURE_SIZE, PLAYER_ICON_TEXTURE_SIZE, withAlpha(0xFFFFFFFF, this.windowAlpha));
 
-		String valueText = ProfileStats.formatNumber(value) + " PO";
-		centeredText(context, valueText, x + CARD_CURRENT_X, y + 74, 2.0F, accent());
+		String valueText = calibration ? rank : (points != null ? ProfileStats.formatNumber(points) : ProfileStats.formatNumber(this.siteMmr)) + " PO";
+		centeredText(context, fit(valueText, 420, 2.0F), x + CARD_CURRENT_X, y + 74, 2.0F, accent());
 		String summary;
-		if (position != null) {
+		if (calibration) {
+			summary = Lang.get("cherryprof.rating.unavailable");
+		} else if (position != null) {
 			summary = stepName(position.current()) + " \u00b7 " + rangeText(position.current());
 		} else if (rank != null && !rank.isBlank()) {
 			summary = Lang.get("cherryprof.rating.currentRank", rank);
