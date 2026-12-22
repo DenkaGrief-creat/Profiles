@@ -4,7 +4,8 @@ import java.util.Locale;
 
 /**
  * Разбирает команду из клика по сообщению чата. Сервер вешает на ник игрока
- * команду открытия профиля ({@code /stats <ник>} или {@code /profile <ник>}).
+ * команду открытия профиля ({@code /stats <ник>}, {@code /profile <ник>}
+ * или {@code /player <ник>}).
  * Если в настройках выбран профиль мода, такая команда не уходит на сервер,
  * а открывает окно мода.
  */
@@ -30,7 +31,7 @@ public final class ChatProfileClick {
 			return null;
 		}
 		String root = parts[0].toLowerCase(Locale.ROOT);
-		if (!root.equals("stats") && !root.equals("profile")) {
+		if (!root.equals("stats") && !root.equals("profile") && !root.equals("player")) {
 			return null;
 		}
 		return ProfileStats.normalize(parts[1]);

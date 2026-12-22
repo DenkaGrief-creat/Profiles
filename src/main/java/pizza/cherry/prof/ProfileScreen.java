@@ -679,7 +679,7 @@ public class ProfileScreen extends Screen {
 				: Lang.get("cherryprof.profile.registered", date);
 		centeredText(context, dateLine, centerX, y + REG_DATE_Y, 1.0F, HINT_COLOR, alpha);
 
-		// Плашка прямо под датой: PRIME, MODERATOR или ADMIN — как на сайте.
+		// Плашка прямо под датой: PRIME, MODERATOR, ADMIN или MOD_DEVELOPER.
 		String badge = this.data.badgeText();
 		if (badge != null) {
 			int chipWidth = this.textRenderer.getWidth(badge) + 10;

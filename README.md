@@ -26,7 +26,8 @@
 
 - фото профиля с сайта (Gravatar по хешу почты аккаунта);
 - дату регистрации прямо под фото;
-- плашку статуса: **PRIME**, **MODERATOR** или **ADMIN**;
+- плашку статуса: **PRIME**, **MODERATOR**, **ADMIN** или **MOD_DEVELOPER**
+  у разработчиков мода (denkagrief, mokingbird);
 - верхний ник (display name) и нижний ник (логин);
 - клан и страну с [cm2news.xyz](https://cm2news.xyz);
 - шкалу K/D: дуга или полоса, по центру число K/D;
@@ -72,7 +73,8 @@ competitive de. Экран обновляется клавишей **R** или 
   `/stats` рейтинг сразу берётся с сайта;
 - **звук кнопок** — включить или выключить щелчок;
 - **профиль по клику в чате** — открывать профиль игрока по нажатию на ник в чате
-  от мода или от сервера;
+  от мода или от сервера; мод перехватывает серверные команды `/stats`, `/profile`
+  и `/player` и вместо них открывает своё окно профиля;
 - **сброс** — вернуть все значения по умолчанию.
 
 Настройки применяются сразу и хранятся в `config/cherryprof.json`.
@@ -98,7 +100,7 @@ competitive de. Экран обновляется клавишей **R** или 
 
 1. Поставь Fabric Loader для 1.21.11.
 2. Положи `fabric-api` в папку `mods`.
-3. Положи `cherry-profile-1.6.0.jar` в папку `mods`.
+3. Положи `cherry-profile-1.6.1.jar` в папку `mods`.
 4. Запусти игру.
 
 Готовый файл можно взять в
@@ -138,7 +140,7 @@ competitive de. Экран обновляется клавишей **R** или 
 ./gradlew build
 ```
 
-Готовый мод лежит в `build/libs/cherry-profile-1.6.0.jar`. Для сборки нужен
+Готовый мод лежит в `build/libs/cherry-profile-1.6.1.jar`. Для сборки нужен
 JDK 25 (код компилируется под Java 21).
 
 ## Вторая версия (26.1)
@@ -165,7 +167,7 @@ Use `/profile [nickname]` (or `/p [nickname]`), `/compare <a> <b>` and
 `/top [kills|deaths|playtime]`. It works on any server and in singleplayer; the
 server doesn't need the mod.
 
-Features: profile card with avatar, registration date, PRIME/MODERATOR/ADMIN
+Features: profile card with avatar, registration date, PRIME/MODERATOR/ADMIN/MOD_DEVELOPER
 badge, clan and country, K/D bar or arc, statistics with rank icons; click the
 rating block to open rating statistics with the PO rank ladder and recent
 ranked competitive de matches; nickname suggestions; `/compare`; `/top` with
@@ -175,10 +177,10 @@ hidden blocks, rating source and button sounds; Russian and English UI;
 `%LOCALAPPDATA%\Profiles`; update check via GitHub Releases.
 
 Requirements: Minecraft 1.21.11, Fabric Loader 0.20.1+, Fabric API, Java 21+.
-Install: put Fabric API and `cherry-profile-1.6.0.jar` into the `mods` folder.
+Install: put Fabric API and `cherry-profile-1.6.1.jar` into the `mods` folder.
 
 Minecraft 26.1 version: branch [`mc26.1`](https://github.com/DenkaGrief-creat/cherry-prof/tree/mc26.1)
-(`cherry-profile-1.6.0+26.1.jar`, Java 25+, Fabric Loader 0.18.4+).
+(`cherry-profile-1.6.1+26.1.jar`, Java 25+, Fabric Loader 0.18.4+).
 
 Links: [GitHub](https://github.com/DenkaGrief-creat/cherry-prof) ·
 [Releases](https://github.com/DenkaGrief-creat/cherry-prof/releases) ·
