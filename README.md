@@ -116,10 +116,9 @@ competitive de. Экран обновляется клавишей **R** или 
 
 ## Откуда данные
 
-- **cherry.pizza** — GraphQL `https://cherry.pizza/api/graphql`, запрос
-  `accountByNickname`.
+- **cherry.pizza**
 - **gravatar.com** — фото по хешу почты.
-- **cm2news.xyz** — `https://cm2news.xyz/api/player_profile/<ник>`: клан и страна.
+- **cm2news.xyz** — клан, страна.
 - **игровой сервер** — при открытии профиля мод один раз отправляет обычную
   команду `/stats <ник>` и показывает рейтинг из ответа; если сервер не ответил
   за 2 секунды или не знает команду `/stats`, остаётся MMR с сайта. Если сервер
