@@ -12,51 +12,44 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.Base64;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.CompletionService;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorCompletionService;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.ThreadLocalRandom;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * Статистика игрока именно на рейтинге (PO) с cm2news.xyz: убийства, смерти,
- * ADR (средний урон за раунд), время в ranked-матчах и их число. Сайт не отдаёт
- * готовых сумм по режиму, поэтому мод сам проходит историю матчей cm2news и
- * складывает только {@code ranked_competitive_de}; длительность, урон игрока и
- * число раундов (сумма счёта) каждого матча берутся из его карточки на cm2news.
- * Готовые суммы кешируются в памяти и на диске
- * ({@code %LOCALAPPDATA%\Profiles\ranked_stats.json}).
+ * Статистика игрока именно на рейтинге (PO) с cm2news.xyz по новому разделу
+ * {@code ranked_v2} ({@code /api/player_profile/<ник>/ranked}): профиль игрока
+ * (позиция, винрейт, победы/поражения, матчи, K/D, убийства, смерти, помощь),
+ * список матчей для расчёта ADR и история ELO для графика.
+ * Берутся только матчи не раньше 15.11.2026; матчи 0:0 (и пустые отменённые)
+ * не учитываются и не показываются. Готовые данные кешируются в памяти и на
+ * диске ({@code %LOCALAPPDATA%\Profiles\ranked_stats.json}).
  */
 public final class Cm2RankedStats {
-	private static final String MATCH_API = "https://cm2news.xyz/api/profile/match/";
-	private static final int PAGE_SIZE = 100;
-	private static final int MAX_PAGES = 300;
-	private static final int DETAIL_THREADS = 8;
-	private static final int DETAIL_ATTEMPTS = 2;
+	/** Путь к разделу ranked_v2 относительно {@link Cm2Api#API_URL}. */
+	static final String ENDPOINT = "/ranked";
+	/** Матчи раньше этой даты в окно PO не попадают. */
+	static final LocalDate MATCH_CUTOFF_DATE = LocalDate.of(2026, 11, 15);
+	private static final int CACHE_VERSION = 2;
 	/** Сколько хранить готовые суммы, пока игрок не нажал R. */
 	private static final long FRESH_MS = 30L * 60L * 1000L;
 	/** Устаревший кэш всё ещё показываем мгновенно, пока в фоне идёт обновление. */
 	private static final long STALE_SHOW_MS = 24L * 60L * 60L * 1000L;
+	private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy");
+	private static final DateTimeFormatter DATE_TIME_FORMAT = DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
+	private static final Pattern SCORE_PATTERN = Pattern.compile("^\\s*(\\d{1,3})\\s*[:xX/\\-]\\s*(\\d{1,3})\\s*$");
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static final Object DISK_LOCK = new Object();
 	private static final Map<String, State> STATES = new ConcurrentHashMap<>();
 	private static final Map<String, DiskEntry> DISK = new ConcurrentHashMap<>();
-	private static final ExecutorService DETAIL_POOL = Executors.newFixedThreadPool(DETAIL_THREADS, runnable -> {
-		Thread thread = new Thread(runnable, "cherryprof-ranked-detail");
-		thread.setDaemon(true);
-		return thread;
-	});
 	private static boolean diskLoaded;
 
 	private Cm2RankedStats() {
@@ -116,20 +109,23 @@ public final class Cm2RankedStats {
 
 		Cm2Api.submit(() -> {
 			try {
-				Stats stats = fetch(nickname, previous);
+				Stats stats = fetch(nickname, force);
 				long finishedAt = System.currentTimeMillis();
 				STATES.put(nickname, new State(Status.READY, stats, finishedAt, 0, 0, 0));
-				if (stats.complete()) {
+				if (stats != null && stats.complete()) {
 					storeDisk(nickname, stats, finishedAt);
 				}
-				CherryProfileClient.LOGGER.info(
-						"Статистика PO {} с cm2news: убийств {}, смертей {}, K/D {}, ADR {}, урон {}, раундов {}, время {} мин, матчей {}{}",
-						nickname, stats.kills(), stats.deaths(),
-						String.format(Locale.ROOT, "%.2f", stats.kd()),
-						String.format(Locale.ROOT, "%.1f", stats.adr()),
-						stats.damage(), stats.rounds(),
-						Math.round(stats.playtimeSeconds() / 60.0), stats.matches(),
-						stats.complete() ? "" : " (неполные данные)");
+				if (stats == null) {
+					CherryProfileClient.LOGGER.info(
+							"Статистика PO {} с cm2news: игрок не зарегистрирован в рейтинге", nickname);
+				} else {
+					CherryProfileClient.LOGGER.info(
+							"Статистика PO {} с cm2news: убийств {}, смертей {}, K/D {}, ADR {}, урон {}, раундов {}, матчей {}",
+							nickname, stats.kills(), stats.deaths(),
+							String.format(Locale.ROOT, "%.2f", stats.kd()),
+							String.format(Locale.ROOT, "%.1f", stats.adr()),
+							stats.damage(), stats.rounds(), stats.matches());
+				}
 			} catch (InterruptedException e) {
 				Thread.currentThread().interrupt();
 				STATES.put(nickname, new State(Status.ERROR, previous, 0L, 0, 0, 0));
@@ -141,326 +137,177 @@ public final class Cm2RankedStats {
 		});
 	}
 
-	/** Сбрасывает незавершённую загрузку, например при выходе из мира. */
-	private static Stats fetch(String nickname, Stats previous) throws IOException, InterruptedException {
-		String base = Cm2Api.API_URL + URLEncoder.encode(nickname, StandardCharsets.UTF_8);
-		String extrasUrl = base + "/extras?parts=matches&first=" + PAGE_SIZE;
-		JsonObject firstPage = Cm2Api.getJson(extrasUrl);
-		if (firstPage == null || !"ok".equals(optString(firstPage, "status", ""))) {
+	static String rankedUrl(String nickname) {
+		return Cm2Api.API_URL + URLEncoder.encode(nickname, StandardCharsets.UTF_8) + ENDPOINT;
+	}
+
+	private static Stats fetch(String nickname, boolean force) throws IOException, InterruptedException {
+		JsonObject root = Cm2Api.getJsonCached(rankedUrl(nickname), force);
+		if (root == null) {
 			throw new IOException("cm2news не знает игрока " + nickname);
 		}
-		byte[] token = cursorToken(firstPage);
+		String status = optString(root, "status", "");
+		if (!status.isEmpty() && !"ok".equals(status)) {
+			throw new IOException("cm2news вернул ошибку: " + status);
+		}
+		return parsePayload(root);
+	}
 
-		boolean complete = true;
-		int pages = 0;
-		List<RankedEntry> ranked = new ArrayList<>();
-		Set<String> seen = new HashSet<>();
-		long offset = 0L;
-		long partialKills = 0L;
-		long partialDeaths = 0L;
-		long partialMatches = 0L;
-
-		for (int page = 0; page < MAX_PAGES; page++) {
-			JsonObject root;
-			if (page == 0) {
-				root = firstPage;
-			} else {
-				String cursor = encodeCursor(token, offset);
-				root = Cm2Api.getJson(extrasUrl + "&cursor="
-						+ URLEncoder.encode(cursor, StandardCharsets.UTF_8));
-			}
-			if (root == null || !"ok".equals(optString(root, "status", ""))) {
-				throw new IOException("cm2news вернул ошибку на странице " + (page + 1));
-			}
-			JsonObject data = object(root, "data");
-			if (data == null) {
-				throw new IOException("cm2news вернул пустой ответ на странице " + (page + 1));
-			}
-			JsonArray recent = array(data, "recent_matches");
-			int rawEntries = recent != null ? recent.size() : 0;
-			if (recent != null) {
-				for (JsonElement element : recent) {
-					if (element == null || !element.isJsonObject()) {
-						continue;
-					}
-					JsonObject entry = element.getAsJsonObject();
-					String arenaId = optString(entry, "arena_id", null);
-					String dedupKey = arenaId != null ? arenaId : entry.toString();
-					if (!seen.add(dedupKey)) {
-						continue;
-					}
-					if (!RankedMatches.TEMPLATE.equals(optString(entry, "template", ""))) {
-						continue;
-					}
-					if (!optBool(entry, "finished", true)) {
-						continue;
-					}
-					int entryKills = (int) Math.max(0L, Math.min(Integer.MAX_VALUE,
-							optLong(entry, "kills", 0L)));
-					int entryDeaths = (int) Math.max(0L, Math.min(Integer.MAX_VALUE,
-							optLong(entry, "deaths", 0L)));
-					int entryAssists = (int) Math.max(0L, Math.min(Integer.MAX_VALUE,
-							optLong(entry, "assists", 0L)));
-					boolean details = optBool(entry, "details_available", arenaId != null);
-					RankedEntry rankedEntry = new RankedEntry(arenaId, details,
-							optString(entry, "map", null), optString(entry, "date", ""),
-							entryKills, entryDeaths, entryAssists);
-					ranked.add(rankedEntry);
-					if (!isLikelyZeroDraw(rankedEntry)) {
-						partialKills += entryKills;
-						partialDeaths += entryDeaths;
-						partialMatches++;
-					}
-				}
-			}
-			pages++;
-			if (partialMatches > 0L) {
-				publishLoading(nickname,
-						new Stats(partialKills, partialDeaths, 0L, 0L, 0L, partialMatches, false),
-						pages, 0, 0);
-			}
-			boolean hasNext = optBool(data, "has_next_page", false);
-			String nextCursor = optString(data, "end_cursor", null);
-			Long nextOffset = cursorOffset(nextCursor);
-			boolean next = hasNext && nextCursor != null && !nextCursor.isBlank()
-					&& (nextOffset == null || nextOffset > offset);
-			if (rawEntries == 0 || !next) {
-				break;
-			}
-			offset = nextOffset != null ? nextOffset : offset + PAGE_SIZE;
-			if (page + 1 >= MAX_PAGES) {
-				complete = false;
-			}
+	/**
+	 * Разбор ответа {@code /api/player_profile/<ник>/ranked}. Возвращает {@code null},
+	 * если игрок не зарегистрирован в рейтинге или профиль пуст.
+	 */
+	static Stats parsePayload(JsonObject root) {
+		if (root == null) {
+			return null;
+		}
+		JsonObject data = object(root, "data");
+		if (data == null) {
+			return null;
+		}
+		JsonObject ranked = object(data, "ranked_v2");
+		if (ranked == null || !optBool(ranked, "available", true)) {
+			return null;
+		}
+		JsonObject profile = object(ranked, "profile");
+		if (profile == null) {
+			return null;
 		}
 
-		Map<String, MatchBrief> known = previous != null && previous.complete()
-				? knownBriefs(previous) : Map.of();
+		long kills = Math.max(0L, optLong(profile, "kills", 0L));
+		long deaths = Math.max(0L, optLong(profile, "death", 0L));
+		long assists = Math.max(0L, optLong(profile, "assists", 0L));
+		long wins = Math.max(0L, optLong(profile, "win", 0L));
+		long losses = Math.max(0L, optLong(profile, "lose", 0L));
+		long position = optLong(profile, "position", -1L);
+		if (position <= 0L) {
+			position = -1L;
+		}
+		Double winrateValue = optDouble(profile, "winrate");
+		double winrate = winrateValue != null ? winrateValue : -1.0;
+		Double kdValue = optDouble(profile, "kd");
+		double kd = kdValue != null ? kdValue : (deaths > 0L ? kills / (double) deaths : kills);
 
-		long kills = 0L;
-		long deaths = 0L;
 		long damage = 0L;
 		long rounds = 0L;
-		long matches = 0L;
-		long playtimeSeconds = 0L;
+		int validMatches = 0;
 		List<MatchBrief> briefs = new ArrayList<>();
-		List<RankedEntry> withDetails = new ArrayList<>();
-		for (RankedEntry entry : ranked) {
-			if (entry.arenaId() != null && !entry.arenaId().isBlank() && entry.detailsAvailable()) {
-				MatchBrief cached = known.get(entry.arenaId());
-				if (cached != null && cached.kills() == entry.kills()
-						&& cached.deaths() == entry.deaths()
-						&& cached.assists() == entry.assists()) {
-					// Детали этого матча уже есть в прошлом полном скане — не запрашиваем снова.
-					long cachedDamage = Math.max(0L, cached.damage());
-					long cachedRounds = Math.max(0L, cached.rounds());
-					long cachedDuration = Math.max(0L, cached.durationSeconds());
-					damage += cachedDamage;
-					rounds += cachedRounds;
-					playtimeSeconds += cachedDuration;
-					kills += entry.kills();
-					deaths += entry.deaths();
-					matches++;
-					briefs.add(new MatchBrief(entry.arenaId(),
-							entry.map() != null ? entry.map() : cached.map(),
-							!entry.date().isBlank() ? entry.date() : cached.date(),
-							entry.kills(), entry.deaths(), entry.assists(),
-							cachedDamage, cachedRounds, cachedDuration));
-					if (cachedRounds <= 0L) {
-						complete = false;
-					}
-				} else {
-					withDetails.add(entry);
-				}
-			} else {
-				complete = false;
-				if (isLikelyZeroDraw(entry)) {
+		JsonArray matches = array(ranked, "matches");
+		if (matches != null) {
+			for (JsonElement element : matches) {
+				if (element == null || !element.isJsonObject()) {
 					continue;
 				}
-				kills += entry.kills();
-				deaths += entry.deaths();
-				matches++;
-				briefs.add(new MatchBrief(entry.arenaId(), entry.map(), entry.date(), entry.kills(),
-						entry.deaths(), entry.assists(), 0L, 0L, 0L));
+				JsonObject entry = element.getAsJsonObject();
+				long createdAt = optLong(entry, "created_at", 0L);
+				if (!afterCutoff(createdAt)) {
+					continue;
+				}
+				int[] score = parseScore(optString(entry, "score", null));
+				if (score != null && score[0] + score[1] <= 0) {
+					// Матч 0:0 не учитываем и не показываем.
+					continue;
+				}
+				int entryKills = clampInt(optLong(entry, "kills", 0L));
+				int entryDeaths = clampInt(optLong(entry, "deaths", 0L));
+				int entryAssists = clampInt(optLong(entry, "assists", 0L));
+				if (score == null && entryKills == 0 && entryDeaths == 0 && entryAssists == 0) {
+					// Отменённый/пустой матч без счёта и без статистики.
+					continue;
+				}
+				int entryRounds = score != null ? score[0] + score[1] : 0;
+				long entryDamage = entryRounds > 0
+						? Math.max(0L, optLong(entry, "damage", 0L)) : 0L;
+				String arenaId = optString(entry, "arena_id", optString(entry, "match_id", null));
+				String map = optString(entry, "map", optString(entry, "map_raw", null));
+				briefs.add(new MatchBrief(arenaId, map, formatDate(createdAt),
+						entryKills, entryDeaths, entryAssists,
+						entryDamage, entryRounds, 0L));
+				validMatches++;
+				damage += entryDamage;
+				rounds += entryRounds;
 			}
 		}
 
-		int total = withDetails.size();
-		int done = 0;
-		publishLoading(nickname,
-				new Stats(kills, deaths, damage, rounds, playtimeSeconds, matches, false),
-				pages, done, total);
-		if (!withDetails.isEmpty()) {
-			CompletionService<DetailOutcome> completion = new ExecutorCompletionService<>(DETAIL_POOL);
-			List<Future<DetailOutcome>> futures = new ArrayList<>();
-			for (RankedEntry entry : withDetails) {
-				futures.add(completion.submit(
-						() -> new DetailOutcome(entry, fetchDetail(nickname, entry.arenaId()))));
-			}
-			try {
-				for (int i = 0; i < futures.size(); i++) {
-					Future<DetailOutcome> future = completion.take();
-					DetailOutcome outcome = null;
-					try {
-						outcome = future.get();
-					} catch (ExecutionException e) {
-						outcome = null;
-					}
-					if (outcome != null && outcome.detail() != null) {
-						RankedEntry entry = outcome.entry();
-						Detail detail = outcome.detail();
-						if (isZeroDraw(entry, detail)) {
-							// Счёт 0:0 (в том числе без счёта, но с нулевой строкой) — матч не учитываем и не показываем в списке.
-						} else {
-							playtimeSeconds += detail.durationSeconds();
-							if (detail.damage() >= 0L) {
-								damage += detail.damage();
-							} else {
-								complete = false;
-							}
-							if (detail.rounds() > 0L) {
-								rounds += detail.rounds();
-							} else {
-								complete = false;
-							}
-							kills += entry.kills();
-							deaths += entry.deaths();
-							matches++;
-							briefs.add(new MatchBrief(entry.arenaId(), entry.map(), entry.date(),
-									entry.kills(), entry.deaths(), entry.assists(),
-									Math.max(0L, detail.damage()),
-									Math.max(0L, detail.rounds()),
-									Math.max(0L, detail.durationSeconds())));
-						}
-					} else {
-						complete = false;
-						if (outcome != null && !isLikelyZeroDraw(outcome.entry())) {
-							RankedEntry entry = outcome.entry();
-							kills += entry.kills();
-							deaths += entry.deaths();
-							matches++;
-							briefs.add(new MatchBrief(entry.arenaId(), entry.map(), entry.date(),
-									entry.kills(), entry.deaths(), entry.assists(), 0L, 0L, 0L));
-						}
-					}
-					done++;
-					publishLoading(nickname,
-							new Stats(kills, deaths, damage, rounds, playtimeSeconds, matches, false),
-							pages, done, total);
-				}
-			} catch (InterruptedException e) {
-				for (Future<DetailOutcome> future : futures) {
-					future.cancel(true);
-				}
-				throw e;
-			}
-		}
-		return new Stats(kills, deaths, damage, rounds, playtimeSeconds, matches, complete, briefs);
+		long playMatches = optLong(profile, "play_match", -1L);
+		long totalMatches = playMatches >= 0L ? Math.max(playMatches, validMatches) : validMatches;
+		List<EloPoint> history = parseHistory(ranked);
+		SiteProfile site = new SiteProfile(position, winrate, wins, losses, totalMatches,
+				kd, kills, deaths, assists);
+		return new Stats(kills, deaths, damage, rounds, 0L, totalMatches, true, briefs, site, history);
 	}
 
-	private static Map<String, MatchBrief> knownBriefs(Stats previous) {
-		Map<String, MatchBrief> known = new HashMap<>();
-		for (MatchBrief brief : previous.briefs()) {
-			if (brief == null || brief.arenaId() == null || brief.arenaId().isBlank()) {
+	private static List<EloPoint> parseHistory(JsonObject ranked) {
+		List<EloPoint> history = new ArrayList<>();
+		JsonArray array = array(ranked, "elo_history");
+		if (array == null) {
+			return history;
+		}
+		for (JsonElement element : array) {
+			if (element == null || !element.isJsonObject()) {
 				continue;
 			}
-			known.putIfAbsent(brief.arenaId(), brief);
-		}
-		return known;
-	}
-
-	private static boolean isLikelyZeroDraw(RankedEntry entry) {
-		return entry.kills() == 0 && entry.deaths() == 0 && entry.assists() == 0;
-	}
-
-	/**
-	 * Матч 0:0: счёт 0:0 или счёт не пришёл, но строка игрока полностью нулевая
-	 * (такие отменённые/пустые матчи cm2news тоже отдаёт с пустым счётом).
-	 */
-	private static boolean isZeroDraw(RankedEntry entry, Detail detail) {
-		if (detail == null) {
-			return isLikelyZeroDraw(entry);
-		}
-		return detail.rounds() == 0L || (detail.rounds() < 0L && isLikelyZeroDraw(entry));
-	}
-
-	/**
-	 * Карточка матча: длительность для игрока, его урон и число раундов.
-	 * Урон {@code -1}, если игрока нет в карточке; {@code null}, если карточка не открылась.
-	 */
-	private static Detail fetchDetail(String nickname, String arenaId) throws InterruptedException {
-		IOException last = null;
-		for (int attempt = 0; attempt < DETAIL_ATTEMPTS; attempt++) {
-			try {
-				JsonObject root = Cm2Api.getJsonCached(
-						MATCH_API + URLEncoder.encode(arenaId, StandardCharsets.UTF_8));
-				if (root == null) {
-					last = new IOException("404");
-					continue;
-				}
-				JsonObject data = object(root, "data");
-				if (data == null) {
-					last = new IOException("нет data");
-					continue;
-				}
-				Long matchDuration = optLong(data, "duration_seconds");
-				Long playerDuration = null;
-				long playerDamage = -1L;
-				JsonArray players = array(data, "players");
-				if (players != null) {
-					for (JsonElement element : players) {
-						if (element == null || !element.isJsonObject()) {
-							continue;
-						}
-						JsonObject player = element.getAsJsonObject();
-						if (nickname.equalsIgnoreCase(optString(player, "nickname", ""))) {
-							playerDuration = optLong(player, "duration_seconds");
-							Long damageValue = optLong(player, "damage");
-							playerDamage = damageValue != null ? Math.max(0L, damageValue) : -1L;
-							break;
-						}
-					}
-				}
-				long duration;
-				if (playerDuration != null && playerDuration > 0L) {
-					duration = playerDuration;
-				} else if (matchDuration != null && matchDuration > 0L) {
-					duration = matchDuration;
-				} else {
-					duration = 0L;
-				}
-				long rounds;
-				boolean hasScore = false;
-				JsonObject score = object(data, "score");
-				if (score != null) {
-					Long team1 = optLong(score, "team1");
-					Long team2 = optLong(score, "team2");
-					if (team1 != null && team2 != null && team1 >= 0L && team2 >= 0L) {
-						rounds = team1 + team2;
-						hasScore = true;
-					} else {
-						rounds = -1L;
-					}
-				} else {
-					rounds = -1L;
-				}
-				if (!hasScore) {
-					rounds = -1L;
-				}
-				return new Detail(duration, playerDamage, rounds);
-			} catch (IOException e) {
-				last = e;
+			JsonObject entry = element.getAsJsonObject();
+			Long elo = optLong(entry, "elo");
+			if (elo == null) {
+				continue;
 			}
+			long createdAt = optLong(entry, "created_at", 0L);
+			if (!afterCutoff(createdAt)) {
+				continue;
+			}
+			history.add(new EloPoint(elo, createdAt, optString(entry, "match_id", null)));
 		}
-		if (last != null) {
-			CherryProfileClient.LOGGER.warn("Не удалось открыть карточку матча {} для {}: {}",
-					arenaId, nickname, last.toString());
-		}
-		return null;
+		history.sort((a, b) -> Long.compare(a.createdAt(), b.createdAt()));
+		return history;
 	}
 
-	private static void publishLoading(String nickname, Stats partial,
-			int pages, int detailsDone, int detailsTotal) {
-		STATES.put(nickname, new State(Status.LOADING, partial, 0L, pages, detailsDone, detailsTotal));
+	/** Секунды эпохи, начиная с которых матчи попадают в окно PO. */
+	static long cutoffEpochSeconds() {
+		return MATCH_CUTOFF_DATE.atStartOfDay(ZoneId.systemDefault()).toEpochSecond();
+	}
+
+	/** Дата матча не раньше 15.11.2026; неизвестная дата (0) не отсекается. */
+	static boolean afterCutoff(long createdAtSeconds) {
+		return createdAtSeconds <= 0L || createdAtSeconds >= cutoffEpochSeconds();
+	}
+
+	static String formatDate(long epochSeconds) {
+		if (epochSeconds <= 0L) {
+			return "";
+		}
+		try {
+			return DATE_FORMAT.format(Instant.ofEpochSecond(epochSeconds).atZone(ZoneId.systemDefault()));
+		} catch (Exception e) {
+			return "";
+		}
+	}
+
+	static String formatDateTime(long epochSeconds) {
+		if (epochSeconds <= 0L) {
+			return "";
+		}
+		try {
+			return DATE_TIME_FORMAT.format(Instant.ofEpochSecond(epochSeconds).atZone(ZoneId.systemDefault()));
+		} catch (Exception e) {
+			return "";
+		}
+	}
+
+	/** Счёт вида {@code "6:13"} в пару чисел; {@code null}, если счёта нет. */
+	static int[] parseScore(String score) {
+		if (score == null || score.isBlank()) {
+			return null;
+		}
+		Matcher matcher = SCORE_PATTERN.matcher(score);
+		if (!matcher.matches()) {
+			return null;
+		}
+		try {
+			return new int[]{Integer.parseInt(matcher.group(1)), Integer.parseInt(matcher.group(2))};
+		} catch (NumberFormatException e) {
+			return null;
+		}
 	}
 
 	private static boolean isFresh(long at, long now) {
@@ -469,55 +316,6 @@ public final class Cm2RankedStats {
 
 	private static boolean isShowableStale(long at, long now) {
 		return at > 0L && now - at >= 0L && now - at < STALE_SHOW_MS;
-	}
-
-	private static byte[] cursorToken(JsonObject root) {
-		JsonObject data = object(root, "data");
-		String cursor = data != null ? optString(data, "end_cursor", null) : null;
-		if (cursor != null) {
-			try {
-				byte[] decoded = Base64.getDecoder().decode(cursor);
-				if (decoded.length >= 16) {
-					byte[] token = new byte[16];
-					System.arraycopy(decoded, 0, token, 0, 16);
-					return token;
-				}
-			} catch (Exception ignored) {
-				// Возьмём случайную основу курсора.
-			}
-		}
-		byte[] token = new byte[16];
-		ThreadLocalRandom.current().nextBytes(token);
-		return token;
-	}
-
-	/** Курсор cm2news: 16 байт идентификатора и номер страницы (смещение) в конце. */
-	private static String encodeCursor(byte[] token, long offset) {
-		byte[] cursor = new byte[24];
-		System.arraycopy(token, 0, cursor, 0, Math.min(16, token.length));
-		for (int i = 0; i < 8; i++) {
-			cursor[23 - i] = (byte) ((offset >>> (8 * i)) & 0xFFL);
-		}
-		return Base64.getEncoder().encodeToString(cursor);
-	}
-
-	private static Long cursorOffset(String cursor) {
-		if (cursor == null) {
-			return null;
-		}
-		try {
-			byte[] decoded = Base64.getDecoder().decode(cursor);
-			if (decoded.length < 8) {
-				return null;
-			}
-			long offset = 0L;
-			for (int i = 0; i < 8; i++) {
-				offset = (offset << 8) | (decoded[decoded.length - 8 + i] & 0xFFL);
-			}
-			return offset >= 0L ? offset : null;
-		} catch (Exception e) {
-			return null;
-		}
 	}
 
 	private static Path diskPath() {
@@ -557,40 +355,71 @@ public final class Cm2RankedStats {
 					if (!isShowableStale(at, now)) {
 						continue;
 					}
-					if (!node.has("damage") || !node.has("rounds")) {
+					if (optLong(node, "v", 0L) != CACHE_VERSION) {
+						// Старый кеш (до ranked_v2) не содержит новых полей — перезагрузим с сайта.
 						continue;
 					}
-					JsonElement briefsElement = node.get("briefs");
-					if (briefsElement == null || !briefsElement.isJsonArray()) {
-						// Старый кеш без списка матчей не позволяет сверить локальные данные.
+					JsonObject siteNode = object(node, "site");
+					if (siteNode == null) {
 						continue;
 					}
 					List<MatchBrief> briefs = new ArrayList<>();
-					for (JsonElement briefElement : briefsElement.getAsJsonArray()) {
-						if (briefElement == null || !briefElement.isJsonObject()) {
-							continue;
+					JsonArray briefsArray = array(node, "briefs");
+					if (briefsArray != null) {
+						for (JsonElement briefElement : briefsArray) {
+							if (briefElement == null || !briefElement.isJsonObject()) {
+								continue;
+							}
+							JsonObject briefNode = briefElement.getAsJsonObject();
+							briefs.add(new MatchBrief(
+									optString(briefNode, "arenaId", null),
+									optString(briefNode, "map", null),
+									optString(briefNode, "date", ""),
+									clampInt(optLong(briefNode, "kills", 0L)),
+									clampInt(optLong(briefNode, "deaths", 0L)),
+									clampInt(optLong(briefNode, "assists", 0L)),
+									Math.max(0L, optLong(briefNode, "damage", 0L)),
+									Math.max(0L, optLong(briefNode, "rounds", 0L)),
+									Math.max(0L, optLong(briefNode, "durationSeconds", 0L))));
 						}
-						JsonObject briefNode = briefElement.getAsJsonObject();
-						briefs.add(new MatchBrief(
-								optString(briefNode, "arenaId", null),
-								optString(briefNode, "map", null),
-								optString(briefNode, "date", ""),
-								(int) Math.max(0L, Math.min(Integer.MAX_VALUE,
-										optLong(briefNode, "kills", 0L))),
-								(int) Math.max(0L, Math.min(Integer.MAX_VALUE,
-										optLong(briefNode, "deaths", 0L))),
-								(int) Math.max(0L, Math.min(Integer.MAX_VALUE,
-										optLong(briefNode, "assists", 0L))),
-								Math.max(0L, optLong(briefNode, "damage", 0L)),
-								Math.max(0L, optLong(briefNode, "rounds", 0L)),
-								Math.max(0L, optLong(briefNode, "durationSeconds", 0L))));
 					}
-					Stats stats = new Stats(Math.max(0L, optLong(node, "kills", 0L)),
+					List<EloPoint> history = new ArrayList<>();
+					JsonArray historyArray = array(node, "history");
+					if (historyArray != null) {
+						for (JsonElement pointElement : historyArray) {
+							if (pointElement == null || !pointElement.isJsonObject()) {
+								continue;
+							}
+							JsonObject pointNode = pointElement.getAsJsonObject();
+							Long elo = optLong(pointNode, "elo");
+							if (elo == null) {
+								continue;
+							}
+							history.add(new EloPoint(elo,
+									optLong(pointNode, "createdAt", 0L),
+									optString(pointNode, "matchId", null)));
+						}
+					}
+					Double storedWinrate = optDouble(siteNode, "winrate");
+					Double storedKd = optDouble(siteNode, "kd");
+					SiteProfile site = new SiteProfile(
+							optLong(siteNode, "position", -1L),
+							storedWinrate != null ? storedWinrate : -1.0,
+							Math.max(0L, optLong(siteNode, "wins", 0L)),
+							Math.max(0L, optLong(siteNode, "losses", 0L)),
+							Math.max(0L, optLong(siteNode, "matches", 0L)),
+							storedKd != null ? storedKd : 0.0,
+							Math.max(0L, optLong(siteNode, "kills", 0L)),
+							Math.max(0L, optLong(siteNode, "deaths", 0L)),
+							Math.max(0L, optLong(siteNode, "assists", 0L)));
+					Stats stats = new Stats(
+							Math.max(0L, optLong(node, "kills", 0L)),
 							Math.max(0L, optLong(node, "deaths", 0L)),
 							Math.max(0L, optLong(node, "damage", 0L)),
 							Math.max(0L, optLong(node, "rounds", 0L)),
 							Math.max(0L, optLong(node, "playtimeSeconds", 0L)),
-							Math.max(0L, optLong(node, "matches", 0L)), true, briefs);
+							Math.max(0L, optLong(node, "matches", 0L)),
+							true, briefs, site, history);
 					DISK.put(item.getKey().toLowerCase(Locale.ROOT), new DiskEntry(stats, at));
 					loaded++;
 				}
@@ -611,18 +440,45 @@ public final class Cm2RankedStats {
 			long now = System.currentTimeMillis();
 			for (Map.Entry<String, DiskEntry> item : DISK.entrySet()) {
 				DiskEntry entry = item.getValue();
-				if (entry == null || !isFresh(entry.at(), now)) {
+				if (entry == null || !isFresh(entry.at(), now) || entry.stats() == null) {
 					continue;
 				}
+				Stats stored = entry.stats();
 				JsonObject node = new JsonObject();
-				node.addProperty("kills", entry.stats().kills());
-				node.addProperty("deaths", entry.stats().deaths());
-				node.addProperty("damage", entry.stats().damage());
-				node.addProperty("rounds", entry.stats().rounds());
-				node.addProperty("playtimeSeconds", entry.stats().playtimeSeconds());
-				node.addProperty("matches", entry.stats().matches());
+				node.addProperty("v", CACHE_VERSION);
+				node.addProperty("kills", stored.kills());
+				node.addProperty("deaths", stored.deaths());
+				node.addProperty("damage", stored.damage());
+				node.addProperty("rounds", stored.rounds());
+				node.addProperty("playtimeSeconds", stored.playtimeSeconds());
+				node.addProperty("matches", stored.matches());
+				SiteProfile site = stored.site();
+				if (site != null) {
+					JsonObject siteNode = new JsonObject();
+					siteNode.addProperty("position", site.position());
+					siteNode.addProperty("winrate", site.winrate());
+					siteNode.addProperty("wins", site.wins());
+					siteNode.addProperty("losses", site.losses());
+					siteNode.addProperty("matches", site.matches());
+					siteNode.addProperty("kd", site.kd());
+					siteNode.addProperty("kills", site.kills());
+					siteNode.addProperty("deaths", site.deaths());
+					siteNode.addProperty("assists", site.assists());
+					node.add("site", siteNode);
+				}
+				JsonArray history = new JsonArray();
+				for (EloPoint point : stored.history()) {
+					JsonObject pointNode = new JsonObject();
+					pointNode.addProperty("elo", point.elo());
+					pointNode.addProperty("createdAt", point.createdAt());
+					if (point.matchId() != null) {
+						pointNode.addProperty("matchId", point.matchId());
+					}
+					history.add(pointNode);
+				}
+				node.add("history", history);
 				JsonArray briefs = new JsonArray();
-				for (MatchBrief brief : entry.stats().briefs()) {
+				for (MatchBrief brief : stored.briefs()) {
 					JsonObject briefNode = new JsonObject();
 					if (brief.arenaId() != null) {
 						briefNode.addProperty("arenaId", brief.arenaId());
@@ -646,6 +502,7 @@ public final class Cm2RankedStats {
 				players.add(item.getKey(), node);
 			}
 			JsonObject root = new JsonObject();
+			root.addProperty("version", CACHE_VERSION);
 			root.add("players", players);
 			Path path = diskPath();
 			try {
@@ -655,6 +512,10 @@ public final class Cm2RankedStats {
 				CherryProfileClient.LOGGER.warn("Файл статистики PO не сохранён {}", path, exception);
 			}
 		}
+	}
+
+	private static int clampInt(long value) {
+		return (int) Math.max(0L, Math.min(Integer.MAX_VALUE, value));
 	}
 
 	private static String normalize(String rawNickname) {
@@ -729,6 +590,27 @@ public final class Cm2RankedStats {
 		}
 	}
 
+	private static Double optDouble(JsonObject object, String key) {
+		if (object == null || !object.has(key) || object.get(key).isJsonNull()) {
+			return null;
+		}
+		JsonElement element = object.get(key);
+		if (!element.isJsonPrimitive()) {
+			return null;
+		}
+		try {
+			double value = element.getAsDouble();
+			return Double.isNaN(value) || Double.isInfinite(value) ? null : value;
+		} catch (Exception e) {
+			try {
+				double value = Double.parseDouble(element.getAsString().trim().replace(',', '.'));
+				return Double.isNaN(value) || Double.isInfinite(value) ? null : value;
+			} catch (Exception ignored) {
+				return null;
+			}
+		}
+	}
+
 	public enum Status {
 		IDLE,
 		LOADING,
@@ -736,17 +618,16 @@ public final class Cm2RankedStats {
 		ERROR
 	}
 
-	private record RankedEntry(String arenaId, boolean detailsAvailable, String map, String date,
-			int kills, int deaths, int assists) {
-	}
-
-	private record DetailOutcome(RankedEntry entry, Detail detail) {
-	}
-
 	private record DiskEntry(Stats stats, long at) {
 	}
 
-	private record Detail(long durationSeconds, long damage, long rounds) {
+	/** Статистика профиля ranked_v2 с сайта (поля из {@code ranked_v2.profile}). */
+	public record SiteProfile(long position, double winrate, long wins, long losses,
+			long matches, double kd, long kills, long deaths, long assists) {
+	}
+
+	/** Точка истории ELO для графика. */
+	public record EloPoint(long elo, long createdAt, String matchId) {
 	}
 
 	public record MatchBrief(String arenaId, String map, String date, int kills, int deaths,
@@ -758,7 +639,15 @@ public final class Cm2RankedStats {
 	}
 
 	public record Stats(long kills, long deaths, long damage, long rounds,
-			long playtimeSeconds, long matches, boolean complete, List<MatchBrief> briefs) {
+			long playtimeSeconds, long matches, boolean complete, List<MatchBrief> briefs,
+			SiteProfile site, List<EloPoint> history) {
+		/** Старый формат без профиля сайта (локальные/тестовые данные). */
+		public Stats(long kills, long deaths, long damage, long rounds,
+				long playtimeSeconds, long matches, boolean complete, List<MatchBrief> briefs) {
+			this(kills, deaths, damage, rounds, playtimeSeconds, matches, complete, briefs,
+					null, List.of());
+		}
+
 		public Stats(long kills, long deaths, long damage, long rounds,
 				long playtimeSeconds, long matches, boolean complete) {
 			this(kills, deaths, damage, rounds, playtimeSeconds, matches, complete, List.of());
@@ -766,6 +655,7 @@ public final class Cm2RankedStats {
 
 		public Stats {
 			briefs = briefs == null ? List.of() : List.copyOf(briefs);
+			history = history == null ? List.of() : List.copyOf(history);
 		}
 
 		/** K/D как на сайте: при нуле смертей равен числу убийств. */
