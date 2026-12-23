@@ -479,7 +479,7 @@ public class ProfileSettingsScreen extends Screen {
 	@Override
 	public void onClose() {
 		ProfileStats.releaseScreen(this);
-		Minecraft.getInstance().setScreen(this.parent);
+		Minecraft.getInstance().gui.setScreen(this.parent);
 		ProfileStats.rememberScreen(this.parent);
 	}
 }

@@ -94,14 +94,14 @@ public class CompareScreen extends Screen {
 		ProfileApi.load(nickname,
 				profile -> Minecraft.getInstance().execute(() -> {
 					ProfileCache.putProfile(nickname, profile);
-					if (Minecraft.getInstance().screen != this) {
+					if (Minecraft.getInstance().gui.screen() != this) {
 						return;
 					}
 					assign(side, profile);
 				}),
 				error -> Minecraft.getInstance().execute(() -> {
 					CherryProfileClient.LOGGER.warn("Сравнение: профиль {} не загружен — {}", nickname, error);
-					if (Minecraft.getInstance().screen != this) {
+					if (Minecraft.getInstance().gui.screen() != this) {
 						return;
 					}
 					if (side == 0) {
@@ -122,7 +122,7 @@ public class CompareScreen extends Screen {
 		Cm2Api.load(nickname,
 				value -> Minecraft.getInstance().execute(() -> {
 					ProfileCache.putExtra(nickname, value);
-					if (Minecraft.getInstance().screen != this) {
+					if (Minecraft.getInstance().gui.screen() != this) {
 						return;
 					}
 					assignExtra(side, value);
@@ -175,14 +175,14 @@ public class CompareScreen extends Screen {
 		ProfileApi.load(nickname,
 				profile -> Minecraft.getInstance().execute(() -> {
 					ProfileCache.putProfile(nickname, profile);
-					if (Minecraft.getInstance().screen != this) {
+					if (Minecraft.getInstance().gui.screen() != this) {
 						return;
 					}
 					assign(side, profile);
 				}),
 				error -> Minecraft.getInstance().execute(() -> {
 					CherryProfileClient.LOGGER.warn("Сравнение: профиль {} не загружен — {}", nickname, error);
-					if (Minecraft.getInstance().screen != this) {
+					if (Minecraft.getInstance().gui.screen() != this) {
 						return;
 					}
 					if (side == 0) {

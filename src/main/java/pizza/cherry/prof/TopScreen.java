@@ -76,7 +76,7 @@ public class TopScreen extends Screen {
 		TopApi.Category requestedCategory = this.category;
 		TopApi.load(requestedCategory, TOTAL_LIMIT,
 				value -> Minecraft.getInstance().execute(() -> {
-					if (Minecraft.getInstance().screen != this || currentRequest != this.requestId) {
+					if (Minecraft.getInstance().gui.screen() != this || currentRequest != this.requestId) {
 						return;
 					}
 					this.entries = value;
@@ -85,7 +85,7 @@ public class TopScreen extends Screen {
 							requestedCategory.id(), value.size());
 				}),
 				error -> Minecraft.getInstance().execute(() -> {
-					if (Minecraft.getInstance().screen != this || currentRequest != this.requestId) {
+					if (Minecraft.getInstance().gui.screen() != this || currentRequest != this.requestId) {
 						return;
 					}
 					this.errorMessage = error;

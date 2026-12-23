@@ -63,7 +63,7 @@ public final class CherryProfileClient implements ClientModInitializer {
 									String second = StringArgumentType.getString(context, "second");
 									LOGGER.info("Команда /compare {} {}: получена", first, second);
 									Minecraft client = Minecraft.getInstance();
-									client.execute(() -> client.setScreen(new CompareScreen(first, second)));
+									client.execute(() -> client.gui.setScreen(new CompareScreen(first, second)));
 									return 1;
 								})));
 	}
@@ -93,7 +93,7 @@ public final class CherryProfileClient implements ClientModInitializer {
 	private static int openTop(TopApi.Category category) {
 		Minecraft client = Minecraft.getInstance();
 		LOGGER.info("Команда /top {}: получена", category.id());
-		client.execute(() -> client.setScreen(new TopScreen(category)));
+		client.execute(() -> client.gui.setScreen(new TopScreen(category)));
 		return 1;
 	}
 
@@ -110,8 +110,8 @@ public final class CherryProfileClient implements ClientModInitializer {
 		// closes itself right after. Queue the screen so it is not replaced.
 		client.execute(() -> {
 			LOGGER.info("Команда /{} {}: открываю окно профиля", name, nickname);
-			client.setScreen(new ProfileScreen(nickname));
-			LOGGER.info("Команда /{} {}: текущее окно — {}", name, nickname, client.screen);
+			client.gui.setScreen(new ProfileScreen(nickname));
+			LOGGER.info("Команда /{} {}: текущее окно — {}", name, nickname, client.gui.screen());
 		});
 		return 1;
 	}

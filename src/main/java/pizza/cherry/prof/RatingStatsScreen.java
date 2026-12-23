@@ -549,7 +549,7 @@ public class RatingStatsScreen extends Screen {
 		CherryProfileClient.LOGGER.info("Статистика рейтинга {}: окно закрыто", this.nickname);
 		ProfileStats.releaseScreen(this);
 		if (this.parent != null) {
-			Minecraft.getInstance().setScreen(this.parent);
+			Minecraft.getInstance().gui.setScreen(this.parent);
 		} else {
 			super.onClose();
 		}
