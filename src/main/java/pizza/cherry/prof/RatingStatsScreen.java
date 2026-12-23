@@ -21,7 +21,7 @@ import org.lwjgl.glfw.GLFW;
  */
 public class RatingStatsScreen extends Screen {
 	private static final int PANEL_WIDTH = 520;
-	private static final int PANEL_HEIGHT = 570;
+	private static final int PANEL_HEIGHT = 540;
 	private static final int HEADER_HEIGHT = 28;
 	private static final int PLATE_SIZE = 40;
 	private static final int PLAYER_ICON_SIZE = 32;
@@ -40,25 +40,25 @@ public class RatingStatsScreen extends Screen {
 	private static final int STATS_GRID_Y = 201;
 	private static final int STATS_LEFT = 16;
 	private static final int STATS_RIGHT = 504;
-	private static final int STATS_COLUMNS = 3;
-	private static final int STATS_ROWS = 4;
-	private static final int STATS_CELL_WIDTH = 160;
+	private static final int STATS_COLUMNS = 4;
+	private static final int STATS_ROWS = 3;
+	private static final int STATS_CELL_WIDTH = 119;
 	private static final int STATS_CELL_HEIGHT = 28;
 	private static final int STATS_CELL_GAP_X = 4;
 	private static final int STATS_CELL_GAP_Y = 2;
-	private static final int CHART_TOP = 327;
+	private static final int CHART_TOP = 297;
 	private static final int CHART_HEIGHT = 60;
 	private static final int CHART_LEFT = STATS_LEFT;
 	private static final int CHART_RIGHT = STATS_RIGHT;
 	private static final int CHART_LABEL_WIDTH = 32;
 	private static final int CHART_PLOT_LEFT = CHART_LEFT + CHART_LABEL_WIDTH;
-	private static final int CHART_CAPTION_Y = 391;
-	private static final int DIVIDER_Y = 407;
-	private static final int MATCHES_TITLE_Y = 414;
-	private static final int MATCHES_HEADER_Y = 427;
-	private static final int MATCHES_ROW_Y = 439;
-	private static final int MATCHES_EMPTY_Y = 475;
-	private static final int MATCHES_EMPTY_HINT_Y = 489;
+	private static final int CHART_CAPTION_Y = 361;
+	private static final int DIVIDER_Y = 377;
+	private static final int MATCHES_TITLE_Y = 384;
+	private static final int MATCHES_HEADER_Y = 397;
+	private static final int MATCHES_ROW_Y = 409;
+	private static final int MATCHES_EMPTY_Y = 445;
+	private static final int MATCHES_EMPTY_HINT_Y = 459;
 	private static final int MATCHES_LEFT = 16;
 	private static final int MATCHES_WIDTH = 488;
 	private static final int MATCHES_RIGHT = 504;
@@ -69,8 +69,8 @@ public class RatingStatsScreen extends Screen {
 	private static final int COL_SCORE = 198;
 	private static final int COL_KDA = 248;
 	private static final int COL_DATE_RIGHT = 498;
-	private static final int FOOTER_DIVIDER_Y = 541;
-	private static final int FOOTER_Y = 551;
+	private static final int FOOTER_DIVIDER_Y = 511;
+	private static final int FOOTER_Y = 521;
 	private static final int TEXT_COLOR = 0xFFFFFFFF;
 	private static final int LABEL_COLOR = 0xFF8C99A5;
 	private static final int HINT_COLOR = 0xFF55606B;
@@ -189,7 +189,7 @@ public class RatingStatsScreen extends Screen {
 		renderFooter(context, x, y);
 	}
 
-	/** Статистика игрока именно на рейтинге (PO): сетка 3×4 по данным cm2news и график ELO. */
+	/** Статистика игрока именно на рейтинге (PO): сетка 4×3 по данным cm2news и график ELO. */
 	private void renderRankedStats(DrawContext context, int x, int y,
 			float mouseX, float mouseY) {
 		Cm2RankedStats.State state = Cm2RankedStats.get(this.nickname);
@@ -264,7 +264,7 @@ public class RatingStatsScreen extends Screen {
 				int cellY = y + STATS_GRID_Y + row * (STATS_CELL_HEIGHT + STATS_CELL_GAP_Y);
 				frame(context, cellX, cellY, STATS_CELL_WIDTH, STATS_CELL_HEIGHT, 1.0F);
 				if (index >= labels.length) {
-					// Три нижние ячейки оставлены пустыми под будущие показатели.
+					// Три последние ячейки нижнего ряда оставлены пустыми под будущие показатели.
 					continue;
 				}
 				int maxTextWidth = STATS_CELL_WIDTH - 12;
