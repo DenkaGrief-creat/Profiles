@@ -13,19 +13,21 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.blaze3d.platform.NativeImage;
-import net.minecraft.client.renderer.texture.DynamicTexture;
+import com.mojang.blaze3d.systems.RenderSystem;
+import net.minecraft.client.renderer.texture.ExternalTextureProvider;
+import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * Окно профиля в виде карточки игрока: фото и плашка статуса слева, шкала
@@ -131,7 +133,8 @@ public class ProfileScreen extends Screen {
 	private String errorMessage = "";
 
 	private Identifier arcId;
-	private DynamicTexture arcTexture;
+	private TextureResources arcTexture;
+	private NativeImage arcImage;
 	private final int[] arcPixels = new int[ARC_TEX_WIDTH * ARC_TEX_HEIGHT];
 	private float arcLastCount = -1.0F;
 	private float arcLastBoundary = -1.0F;
@@ -141,15 +144,18 @@ public class ProfileScreen extends Screen {
 	private int arcLastWarn;
 
 	private Identifier avatarId;
+	private TextureResources avatarTexture;
 	private int avatarWidth;
 	private int avatarHeight;
 
 	private Identifier backgroundId;
+	private TextureResources backgroundTexture;
 	private int backgroundWidth;
 	private int backgroundHeight;
 	private boolean backgroundRequested;
 
 	private Identifier frameId;
+	private TextureResources frameTexture;
 	private int frameWidth;
 	private int frameHeight;
 	private boolean frameRequested;
@@ -209,7 +215,7 @@ public class ProfileScreen extends Screen {
 		CherryProfileClient.LOGGER.info("Профиль {}: начинаю загрузку с cherry.pizza", this.requestedName);
 		ProfileApi.load(this.requestedName,
 				profile -> Minecraft.getInstance().execute(() -> {
-					if (Minecraft.getInstance().screen != this) {
+					if (Minecraft.getInstance().gui.screen() != this) {
 						CherryProfileClient.LOGGER.info("Профиль {}: окно уже закрыто, данные отброшены",
 								this.requestedName);
 						return;
@@ -219,7 +225,7 @@ public class ProfileScreen extends Screen {
 				}),
 				error -> Minecraft.getInstance().execute(() -> {
 					CherryProfileClient.LOGGER.warn("Профиль {}: ошибка загрузки — {}", this.requestedName, error);
-					if (Minecraft.getInstance().screen != this) {
+					if (Minecraft.getInstance().gui.screen() != this) {
 						return;
 					}
 					this.errorMessage = error;
@@ -255,7 +261,7 @@ public class ProfileScreen extends Screen {
 		Cm2Api.load(this.requestedName,
 				value -> Minecraft.getInstance().execute(() -> {
 					ProfileCache.putExtra(this.requestedName, value);
-					if (Minecraft.getInstance().screen != this) {
+					if (Minecraft.getInstance().gui.screen() != this) {
 						return;
 					}
 					applyExtra(value);
@@ -312,15 +318,23 @@ public class ProfileScreen extends Screen {
 				return;
 			}
 			if (this.backgroundId != null) {
-				Minecraft.getInstance().getTextureManager().release(this.backgroundId);
+				releaseTexture(this.backgroundId, this.backgroundTexture);
 				this.backgroundId = null;
+				this.backgroundTexture = null;
 			}
 			Identifier id = Identifier.fromNamespaceAndPath(CherryProfileClient.MOD_ID, "background/" + TEXTURE_COUNTER.incrementAndGet());
-			Minecraft.getInstance().getTextureManager()
-					.register(id, new DynamicTexture(() -> "cherryprof-background", image));
-			this.backgroundWidth = image.getWidth();
-			this.backgroundHeight = image.getHeight();
+			int width = image.getWidth();
+			int height = image.getHeight();
+			TextureResources texture;
+			try {
+				texture = registerTexture(id, "cherryprof-background", image);
+			} finally {
+				image.close();
+			}
+			this.backgroundWidth = width;
+			this.backgroundHeight = height;
 			this.backgroundId = id;
+			this.backgroundTexture = texture;
 		} catch (Exception e) {
 			CherryProfileClient.LOGGER.warn("Не удалось подготовить фон профиля", e);
 		}
@@ -353,15 +367,23 @@ public class ProfileScreen extends Screen {
 				return;
 			}
 			if (this.frameId != null) {
-				Minecraft.getInstance().getTextureManager().release(this.frameId);
+				releaseTexture(this.frameId, this.frameTexture);
 				this.frameId = null;
+				this.frameTexture = null;
 			}
 			Identifier id = Identifier.fromNamespaceAndPath(CherryProfileClient.MOD_ID, "frame/" + TEXTURE_COUNTER.incrementAndGet());
-			Minecraft.getInstance().getTextureManager()
-					.register(id, new DynamicTexture(() -> "cherryprof-frame", image));
-			this.frameWidth = image.getWidth();
-			this.frameHeight = image.getHeight();
+			int width = image.getWidth();
+			int height = image.getHeight();
+			TextureResources texture;
+			try {
+				texture = registerTexture(id, "cherryprof-frame", image);
+			} finally {
+				image.close();
+			}
+			this.frameWidth = width;
+			this.frameHeight = height;
 			this.frameId = id;
+			this.frameTexture = texture;
 		} catch (Exception e) {
 			CherryProfileClient.LOGGER.warn("Не удалось подготовить рамку профиля", e);
 		}
@@ -495,17 +517,23 @@ public class ProfileScreen extends Screen {
 			}
 
 			if (this.avatarId != null) {
-				Minecraft.getInstance().getTextureManager().release(this.avatarId);
+				releaseTexture(this.avatarId, this.avatarTexture);
 				this.avatarId = null;
+				this.avatarTexture = null;
 			}
 
 			Identifier id = Identifier.fromNamespaceAndPath(CherryProfileClient.MOD_ID, "avatar/" + TEXTURE_COUNTER.incrementAndGet());
-			Minecraft.getInstance().getTextureManager()
-					.register(id, new DynamicTexture(() -> "cherryprof-avatar", image));
+			TextureResources texture;
+			try {
+				texture = registerTexture(id, "cherryprof-avatar", image);
+			} finally {
+				image.close();
+			}
 
 			this.avatarWidth = imageWidth;
 			this.avatarHeight = imageHeight;
 			this.avatarId = id;
+			this.avatarTexture = texture;
 			CherryProfileClient.LOGGER.info("Профиль {}: аватар готов ({}x{}, {} байт)",
 					this.requestedName, imageWidth, imageHeight, bytes.length);
 		} catch (Exception e) {
@@ -521,11 +549,13 @@ public class ProfileScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
+	public void extractRenderState(GuiGraphicsExtractor context) {
+		int mouseX = context.mouseX();
+		int mouseY = context.mouseY();
 		long now = System.currentTimeMillis();
 
 		// Плавное появление: затемнение и карточка проявляются, карточка чуть выезжает снизу.
-		float fade = easeOutCubic(Mth.clamp(
+		float fade = easeOutCubic(Math.clamp(
 				(now - this.openTimeMs) / (float) WINDOW_FADE_MS, 0.0F, 1.0F));
 		this.windowAlpha = fade;
 
@@ -564,7 +594,7 @@ public class ProfileScreen extends Screen {
 		// Тень, фон и рамка карточки.
 		context.fill(x + 2, y + 2, x + PANEL_WIDTH + 2, y + PANEL_HEIGHT + 2, bg(0x66000000));
 		if (this.backgroundId != null && this.backgroundWidth > 0 && this.backgroundHeight > 0) {
-			context.blit(RenderPipelines.GUI_TEXTURED, this.backgroundId, x, y, 0.0F, 0.0F,
+			context.blit(GuiPipeline.TEXTURED, this.backgroundId, x, y, 0.0F, 0.0F,
 					PANEL_WIDTH, PANEL_HEIGHT, this.backgroundWidth, this.backgroundHeight,
 					this.backgroundWidth, this.backgroundHeight, 0xFFFFFFFF);
 			// Затемнение (dim).
@@ -647,7 +677,7 @@ public class ProfileScreen extends Screen {
 			float sourceU = (this.avatarWidth - sourceSize) / 2.0F;
 			float sourceV = (this.avatarHeight - sourceSize) / 2.0F;
 
-			context.blit(RenderPipelines.GUI_TEXTURED, this.avatarId, boxX, boxY, sourceU, sourceV,
+			context.blit(GuiPipeline.TEXTURED, this.avatarId, boxX, boxY, sourceU, sourceV,
 					AVATAR_SIZE, AVATAR_SIZE, sourceSize, sourceSize,
 					this.avatarWidth, this.avatarHeight, withAlpha(0xFFFFFFFF, alpha));
 		} else {
@@ -663,7 +693,7 @@ public class ProfileScreen extends Screen {
 			int frameSize = AVATAR_SIZE + 8;
 			int fx = boxX - 4;
 			int fy = boxY - 4;
-			context.blit(RenderPipelines.GUI_TEXTURED, this.frameId, fx, fy, 0.0F, 0.0F,
+			context.blit(GuiPipeline.TEXTURED, this.frameId, fx, fy, 0.0F, 0.0F,
 					frameSize, frameSize, this.frameWidth, this.frameHeight,
 					this.frameWidth, this.frameHeight, withAlpha(0xFFFFFFFF, alpha));
 		}
@@ -841,10 +871,10 @@ public class ProfileScreen extends Screen {
 					ARC_TEX_WIDTH, ARC_TEX_HEIGHT, false);
 			Identifier id = Identifier.fromNamespaceAndPath(CherryProfileClient.MOD_ID,
 					"arc/" + TEXTURE_COUNTER.incrementAndGet());
-			DynamicTexture texture = new DynamicTexture(() -> "cherryprof-arc", image);
-			Minecraft.getInstance().getTextureManager().register(id, texture);
+			TextureResources texture = registerTexture(id, "cherryprof-arc", image);
 			this.arcId = id;
 			this.arcTexture = texture;
+			this.arcImage = image;
 			this.arcLastCount = -1.0F;
 		}
 		if (alpha <= 0.001F) {
@@ -856,14 +886,15 @@ public class ProfileScreen extends Screen {
 				|| track != this.arcLastTrack || good != this.arcLastGood || warn != this.arcLastWarn;
 		if (changed) {
 			ARC_RASTERIZER.render(count, boundary, track, good, warn, alpha, this.arcPixels);
-			NativeImage pixels = this.arcTexture.getPixels();
+			NativeImage pixels = this.arcImage;
 			for (int py = 0; py < ARC_TEX_HEIGHT; py++) {
 				int row = py * ARC_TEX_WIDTH;
 				for (int px = 0; px < ARC_TEX_WIDTH; px++) {
 					pixels.setPixel(px, py, this.arcPixels[row + px]);
 				}
 			}
-			this.arcTexture.upload();
+			pixels.writeToGpuTexture(RenderSystem.getDevice().createCommandEncoder(),
+					this.arcTexture.texture());
 			this.arcLastCount = count;
 			this.arcLastBoundary = boundary;
 			this.arcLastAlpha = alpha;
@@ -871,7 +902,7 @@ public class ProfileScreen extends Screen {
 			this.arcLastGood = good;
 			this.arcLastWarn = warn;
 		}
-		context.blit(RenderPipelines.GUI_TEXTURED, this.arcId, left, top, 0.0F, 0.0F,
+		context.blit(GuiPipeline.TEXTURED, this.arcId, left, top, 0.0F, 0.0F,
 				ARC_TEX_WIDTH, ARC_TEX_HEIGHT, ARC_TEX_WIDTH, ARC_TEX_HEIGHT,
 				ARC_TEX_WIDTH, ARC_TEX_HEIGHT, 0xFFFFFFFF);
 	}
@@ -896,7 +927,7 @@ public class ProfileScreen extends Screen {
 	private void renderGear(GuiGraphicsExtractor context, int centerX, int centerY, int color) {
 		int left = centerX - GEAR_ICON_SIZE / 2;
 		int top = centerY - GEAR_ICON_SIZE / 2;
-		context.blit(RenderPipelines.GUI_TEXTURED, GEAR_TEXTURE, left, top, 0.0F, 0.0F,
+		context.blit(GuiPipeline.TEXTURED, GEAR_TEXTURE, left, top, 0.0F, 0.0F,
 				GEAR_ICON_SIZE, GEAR_ICON_SIZE, GEAR_TEXTURE_SIZE, GEAR_TEXTURE_SIZE,
 				GEAR_TEXTURE_SIZE, GEAR_TEXTURE_SIZE, color);
 	}
@@ -1078,7 +1109,7 @@ public class ProfileScreen extends Screen {
 		int valueWidth = STAT_BOX_WIDTH - 12;
 		// Значок всегда есть: если звания нет, рисуется тёмный значок no_rank.
 		Identifier icon = RankIcons.icon(ProfileStats.rank(this.requestedName));
-		context.blit(RenderPipelines.GUI_TEXTURED, icon, x + 6, y + 12, 0.0F, 0.0F,
+		context.blit(GuiPipeline.TEXTURED, icon, x + 6, y + 12, 0.0F, 0.0F,
 				RANK_ICON_SIZE, RANK_ICON_SIZE, RANK_ICON_TEXTURE_SIZE, RANK_ICON_TEXTURE_SIZE,
 				RANK_ICON_TEXTURE_SIZE, RANK_ICON_TEXTURE_SIZE, withAlpha(0xFFFFFFFF, alpha));
 		valueX += RANK_ICON_SIZE + 3;
@@ -1158,7 +1189,7 @@ public class ProfileScreen extends Screen {
 		if (this.readyTimeMs < 0L) {
 			return 0.0F;
 		}
-		return easeOutCubic(Mth.clamp(
+		return easeOutCubic(Math.clamp(
 				(now - this.readyTimeMs) / (float) COUNT_MS, 0.0F, 1.0F));
 	}
 
@@ -1167,7 +1198,7 @@ public class ProfileScreen extends Screen {
 		if (this.readyTimeMs < 0L) {
 			return 0.0F;
 		}
-		float progress = Mth.clamp(
+		float progress = Math.clamp(
 				(now - this.readyTimeMs - index * STAGGER_MS) / (float) CONTENT_FADE_MS, 0.0F, 1.0F);
 		return easeOutCubic(progress) * this.windowAlpha;
 	}
@@ -1183,7 +1214,7 @@ public class ProfileScreen extends Screen {
 	}
 
 	private static int withAlpha(int color, float alpha) {
-		int value = Mth.clamp((int) (((color >>> 24) & 0xFF) * alpha), 0, 255);
+		int value = Math.clamp((int) (((color >>> 24) & 0xFF) * alpha), 0, 255);
 		return (value << 24) | (color & 0x00FFFFFF);
 	}
 
@@ -1196,7 +1227,7 @@ public class ProfileScreen extends Screen {
 			if (inside(mouseX, mouseY, GEAR_OFFSET_X, GEAR_OFFSET_Y, GEAR_SIZE, GEAR_SIZE)) {
 				playClick();
 				CherryProfileClient.LOGGER.info(						"Профиль {}: открываю настройки", this.requestedName);
-				Minecraft.getInstance().setScreen(new ProfileSettingsScreen(this));
+				Minecraft.getInstance().gui.setScreen(new ProfileSettingsScreen(this));
 				return true;
 			}
 
@@ -1246,7 +1277,7 @@ public class ProfileScreen extends Screen {
 		}
 		playClick();
 		CherryProfileClient.LOGGER.info("Профиль {}: открываю статистику рейтинга", this.requestedName);
-		Minecraft.getInstance().setScreen(new RatingStatsScreen(this, this.requestedName, this.data.mmr()));
+		Minecraft.getInstance().gui.setScreen(new RatingStatsScreen(this, this.requestedName, this.data.mmr()));
 	}
 
 	/** Открывает сравнение с игроком, который смотрит профиль. */
@@ -1262,7 +1293,7 @@ public class ProfileScreen extends Screen {
 		}
 		playClick();
 		CherryProfileClient.LOGGER.info("Профиль {}: открываю сравнение с {}", this.requestedName, own);
-		Minecraft.getInstance().setScreen(new CompareScreen(this.requestedName, own));
+		Minecraft.getInstance().gui.setScreen(new CompareScreen(this.requestedName, own));
 	}
 
 	/** Копирует ник игрока в буфер обмена и показывает подсказку. */
@@ -1350,7 +1381,7 @@ public class ProfileScreen extends Screen {
 	/** R или F5 — загрузить профиль заново, в обход памяти. */
 	@Override
 	public boolean keyPressed(KeyEvent input) {
-		if ((input.key() == GLFW.GLFW_KEY_R || input.key() == GLFW.GLFW_KEY_F5)
+		if ((input.key() == InputConstants.KEY_R || input.key() == InputConstants.KEY_F5)
 				&& this.state != State.LOADING) {
 			CherryProfileClient.LOGGER.info("Профиль {}: обновление по клавише", this.requestedName);
 			retry();
@@ -1368,12 +1399,14 @@ public class ProfileScreen extends Screen {
 		this.backgroundRequested = false;
 		this.frameRequested = false;
 		if (this.backgroundId != null) {
-			Minecraft.getInstance().getTextureManager().release(this.backgroundId);
+			releaseTexture(this.backgroundId, this.backgroundTexture);
 			this.backgroundId = null;
+			this.backgroundTexture = null;
 		}
 		if (this.frameId != null) {
-			Minecraft.getInstance().getTextureManager().release(this.frameId);
+			releaseTexture(this.frameId, this.frameTexture);
 			this.frameId = null;
+			this.frameTexture = null;
 		}
 		this.errorMessage = "";
 		this.state = State.LOADING;
@@ -1387,11 +1420,32 @@ public class ProfileScreen extends Screen {
 			return;
 		}
 		Minecraft.getInstance().getSoundManager()
-				.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+				.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F, 1.0F));
 	}
 
 	private static boolean inside(double mouseX, double mouseY, int x, int y, int width, int height) {
 		return mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
+	}
+
+	private static TextureResources registerTexture(Identifier id, String name, NativeImage image) {
+		TextureResources resources = TextureResources.from2dImage(() -> name, image);
+		try {
+			Minecraft.getInstance().getTextureManager()
+					.registerProvider(id, new ExternalTextureProvider(resources));
+		} catch (RuntimeException e) {
+			resources.close();
+			throw e;
+		}
+		return resources;
+	}
+
+	private static void releaseTexture(Identifier id, TextureResources resources) {
+		if (id != null) {
+			Minecraft.getInstance().getTextureManager().release(id);
+		}
+		if (resources != null) {
+			resources.close();
+		}
 	}
 
 	@Override
@@ -1399,21 +1453,28 @@ public class ProfileScreen extends Screen {
 		CherryProfileClient.LOGGER.info("Профиль {}: окно закрыто", this.requestedName);
 		ProfileStats.releaseScreen(this);
 		if (this.avatarId != null) {
-			Minecraft.getInstance().getTextureManager().release(this.avatarId);
+			releaseTexture(this.avatarId, this.avatarTexture);
 			this.avatarId = null;
+			this.avatarTexture = null;
 		}
 		if (this.backgroundId != null) {
-			Minecraft.getInstance().getTextureManager().release(this.backgroundId);
+			releaseTexture(this.backgroundId, this.backgroundTexture);
 			this.backgroundId = null;
+			this.backgroundTexture = null;
 		}
 		if (this.frameId != null) {
-			Minecraft.getInstance().getTextureManager().release(this.frameId);
+			releaseTexture(this.frameId, this.frameTexture);
 			this.frameId = null;
+			this.frameTexture = null;
 		}
 		if (this.arcId != null) {
-			Minecraft.getInstance().getTextureManager().release(this.arcId);
+			releaseTexture(this.arcId, this.arcTexture);
 			this.arcId = null;
 			this.arcTexture = null;
+		}
+		if (this.arcImage != null) {
+			this.arcImage.close();
+			this.arcImage = null;
 		}
 		super.onClose();
 	}

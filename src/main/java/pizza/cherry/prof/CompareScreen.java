@@ -6,7 +6,7 @@ import java.util.Optional;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
@@ -94,14 +94,14 @@ public class CompareScreen extends Screen {
 		ProfileApi.load(nickname,
 				profile -> Minecraft.getInstance().execute(() -> {
 					ProfileCache.putProfile(nickname, profile);
-					if (Minecraft.getInstance().screen != this) {
+					if (Minecraft.getInstance().gui.screen() != this) {
 						return;
 					}
 					assign(side, profile);
 				}),
 				error -> Minecraft.getInstance().execute(() -> {
 					CherryProfileClient.LOGGER.warn("Сравнение: профиль {} не загружен — {}", nickname, error);
-					if (Minecraft.getInstance().screen != this) {
+					if (Minecraft.getInstance().gui.screen() != this) {
 						return;
 					}
 					if (side == 0) {
@@ -122,7 +122,7 @@ public class CompareScreen extends Screen {
 		Cm2Api.load(nickname,
 				value -> Minecraft.getInstance().execute(() -> {
 					ProfileCache.putExtra(nickname, value);
-					if (Minecraft.getInstance().screen != this) {
+					if (Minecraft.getInstance().gui.screen() != this) {
 						return;
 					}
 					assignExtra(side, value);
@@ -175,14 +175,14 @@ public class CompareScreen extends Screen {
 		ProfileApi.load(nickname,
 				profile -> Minecraft.getInstance().execute(() -> {
 					ProfileCache.putProfile(nickname, profile);
-					if (Minecraft.getInstance().screen != this) {
+					if (Minecraft.getInstance().gui.screen() != this) {
 						return;
 					}
 					assign(side, profile);
 				}),
 				error -> Minecraft.getInstance().execute(() -> {
 					CherryProfileClient.LOGGER.warn("Сравнение: профиль {} не загружен — {}", nickname, error);
-					if (Minecraft.getInstance().screen != this) {
+					if (Minecraft.getInstance().gui.screen() != this) {
 						return;
 					}
 					if (side == 0) {
@@ -194,12 +194,14 @@ public class CompareScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
+	public void extractRenderState(GuiGraphicsExtractor context) {
+		int mouseX = context.mouseX();
+		int mouseY = context.mouseY();
 		if (!this.secondRequested && !ProfileStats.isPending(this.firstName)) {
 			this.secondRequested = true;
 			ProfileStats.request(this.secondName, this.secondForce);
 		}
-		float fade = easeOutCubic(Mth.clamp(
+		float fade = easeOutCubic(Math.clamp(
 				(System.currentTimeMillis() - this.openTimeMs) / (float) WINDOW_FADE_MS, 0.0F, 1.0F));
 		this.windowAlpha = fade;
 
@@ -287,12 +289,12 @@ public class CompareScreen extends Screen {
 		Identifier icon = RankIcons.icon(ProfileStats.rank(requested));
 		if (leftSide) {
 			int iconX = LEFT_COLUMN - nameWidth - RANK_ICON_SIZE - 3;
-			context.blit(RenderPipelines.GUI_TEXTURED, icon, iconX, y - 1, 0.0F, 0.0F,
+			context.blit(GuiPipeline.TEXTURED, icon, iconX, y - 1, 0.0F, 0.0F,
 					RANK_ICON_SIZE, RANK_ICON_SIZE, RANK_ICON_TEXTURE_SIZE, RANK_ICON_TEXTURE_SIZE,
 					RANK_ICON_TEXTURE_SIZE, RANK_ICON_TEXTURE_SIZE, withAlpha(0xFFFFFFFF, this.windowAlpha));
 			text(context, name, LEFT_COLUMN - nameWidth, y, 1.5F, accent());
 		} else {
-			context.blit(RenderPipelines.GUI_TEXTURED, icon, RIGHT_COLUMN, y - 1, 0.0F, 0.0F,
+			context.blit(GuiPipeline.TEXTURED, icon, RIGHT_COLUMN, y - 1, 0.0F, 0.0F,
 					RANK_ICON_SIZE, RANK_ICON_SIZE, RANK_ICON_TEXTURE_SIZE, RANK_ICON_TEXTURE_SIZE,
 					RANK_ICON_TEXTURE_SIZE, RANK_ICON_TEXTURE_SIZE, withAlpha(0xFFFFFFFF, this.windowAlpha));
 			text(context, name, RIGHT_COLUMN + RANK_ICON_SIZE + 3, y, 1.5F, accent());
@@ -508,7 +510,7 @@ public class CompareScreen extends Screen {
 	}
 
 	private static int withAlpha(int color, float alpha) {
-		int value = Mth.clamp((int) (((color >>> 24) & 0xFF) * alpha), 0, 255);
+		int value = Math.clamp((int) (((color >>> 24) & 0xFF) * alpha), 0, 255);
 		return (value << 24) | (color & 0x00FFFFFF);
 	}
 
@@ -537,7 +539,7 @@ public class CompareScreen extends Screen {
 			return;
 		}
 		Minecraft.getInstance().getSoundManager()
-				.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+				.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F, 1.0F));
 	}
 
 	@Override

@@ -76,7 +76,7 @@ public class TopScreen extends Screen {
 		TopApi.Category requestedCategory = this.category;
 		TopApi.load(requestedCategory, TOTAL_LIMIT,
 				value -> Minecraft.getInstance().execute(() -> {
-					if (Minecraft.getInstance().screen != this || currentRequest != this.requestId) {
+					if (Minecraft.getInstance().gui.screen() != this || currentRequest != this.requestId) {
 						return;
 					}
 					this.entries = value;
@@ -85,7 +85,7 @@ public class TopScreen extends Screen {
 							requestedCategory.id(), value.size());
 				}),
 				error -> Minecraft.getInstance().execute(() -> {
-					if (Minecraft.getInstance().screen != this || currentRequest != this.requestId) {
+					if (Minecraft.getInstance().gui.screen() != this || currentRequest != this.requestId) {
 						return;
 					}
 					this.errorMessage = error;
@@ -101,9 +101,9 @@ public class TopScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
+	public void extractRenderState(GuiGraphicsExtractor context) {
 		long now = System.currentTimeMillis();
-		float fade = easeOutCubic(Mth.clamp((now - this.openTimeMs) / (float) WINDOW_FADE_MS, 0.0F, 1.0F));
+		float fade = easeOutCubic(Math.clamp((now - this.openTimeMs) / (float) WINDOW_FADE_MS, 0.0F, 1.0F));
 		this.windowAlpha = fade;
 
 		context.fill(0, 0, this.width, this.height, withAlpha(0x99000000, fade));
@@ -303,7 +303,7 @@ public class TopScreen extends Screen {
 			return;
 		}
 		Minecraft.getInstance().getSoundManager()
-				.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+				.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F, 1.0F));
 	}
 
 	private static boolean inside(double mouseX, double mouseY, int x, int y, int width, int height) {
@@ -374,7 +374,7 @@ public class TopScreen extends Screen {
 	}
 
 	private static int withAlpha(int color, float alpha) {
-		int value = Mth.clamp((int) (((color >>> 24) & 0xFF) * alpha), 0, 255);
+		int value = Math.clamp((int) (((color >>> 24) & 0xFF) * alpha), 0, 255);
 		return (value << 24) | (color & 0x00FFFFFF);
 	}
 

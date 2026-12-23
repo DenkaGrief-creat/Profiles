@@ -1,6 +1,6 @@
-# Profiles (Minecraft 26.1)
+# Profiles (Minecraft 26.4)
 
-Клиентский мод для Minecraft **26.1 (Fabric)**, который открывает профили
+Клиентский мод для Minecraft **26.4 (Fabric)**, который открывает профили
 игроков с [cherry.pizza](https://cherry.pizza) прямо в игре. Команда
 `/profile <nickname>` (или короткая `/p <nickname>`) показывает карточку
 игрока; пока печатаешь ник, мод подсказывает существующие ники, как обычные
@@ -9,7 +9,7 @@
 Мод работает только на клиенте. Сервер мод не видит, поэтому команда работает
 на любом сервере и в одиночной игре.
 
-Это ветка `mc26.1`. Ветка [`main`](https://github.com/DenkaGrief-creat/Profiles)
+Это ветка `mc26.4`. Ветка [`main`](https://github.com/DenkaGrief-creat/Profiles)
 — версия для Minecraft 1.21.11.
 
 ## Команды
@@ -91,19 +91,19 @@ competitive de. Экран обновляется клавишей **R** или 
 
 | Что | Версия |
 | --- | --- |
-| Minecraft | 26.1 |
-| Fabric Loader | 0.18.4 или новее |
-| Fabric API | 0.155.4+26.1.2 или новее |
+| Minecraft | 26.4 |
+| Fabric Loader | 0.20.0 или новее |
+| Fabric API | 0.169.4+26.4 или новее |
 | Java | 25 или новее |
 
 ## Установка
 
-1. Поставь Fabric Loader для 26.1.
-2. Положи `fabric-api` для 26.1 в папку `mods`.
-3. Положи `cherry-profile-1.0+26.1.jar` в папку `mods`.
+1. Поставь Fabric Loader для 26.4.
+2. Положи `fabric-api` для 26.4 в папку `mods`.
+3. Положи `cherry-profile-1.0+26.4.jar` в папку `mods`.
 4. Запусти игру.
 
-Для 26.1 нужен свой набор модов (Fabric API и сам мод под 26.1). Не смешивай
+Для 26.4 нужен свой набор модов (Fabric API и сам мод под 26.4). Не смешивай
 его с папкой `mods` от 1.21.11: версии Fabric API и мода там другие.
 
 Готовый файл можно взять в
@@ -143,7 +143,7 @@ competitive de. Экран обновляется клавишей **R** или 
 ./gradlew build
 ```
 
-Готовый мод лежит в `build/libs/cherry-profile-1.0+26.1.jar`.
+Готовый мод лежит в `build/libs/cherry-profile-1.0+26.4.jar`.
 Нужен JDK 25.
 
 ## Лицензия
@@ -152,7 +152,7 @@ MIT. Полный текст — в файле [`LICENSE`](LICENSE).
 
 ## English
 
-**Profiles** is a client-side Fabric mod for **Minecraft 26.1** that opens
+**Profiles** is a client-side Fabric mod for **Minecraft 26.4** that opens
 player profiles from [cherry.pizza](https://cherry.pizza) in-game.
 Use `/profile [nickname]` (or `/p [nickname]`), `/compare <a> <b>` and
 `/top [kills|deaths|playtime]`. It works on any server and in singleplayer; the
@@ -167,8 +167,8 @@ hidden blocks, rating source and button sounds; Russian and English UI;
 5-minute profile/avatar cache and 15-minute `/stats` cache in
 `%LOCALAPPDATA%\Profiles`; update check via GitHub Releases.
 
-Requirements: Minecraft 26.1, Fabric Loader 0.18.4+, Fabric API, Java 25+.
-Install: put Fabric API and `cherry-profile-1.0+26.1.jar` into the `mods`
+Requirements: Minecraft 26.4, Fabric Loader 0.20.0+, Fabric API, Java 25+.
+Install: put Fabric API and `cherry-profile-1.0+26.4.jar` into the `mods`
 folder. Don't mix this set with the 1.21.11 mods folder.
 
 Minecraft 1.21.11 version: branch [`main`](https://github.com/DenkaGrief-creat/Profiles)

@@ -75,7 +75,7 @@ public class ProfileSettingsScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
+	public void extractRenderState(GuiGraphicsExtractor context) {
 		context.fill(0, 0, this.width, this.height, 0x99000000);
 
 		float scale = uiScale();
@@ -403,7 +403,7 @@ public class ProfileSettingsScreen extends Screen {
 
 	/** Двигает выбранный ползунок по положению мыши. */
 	private void applyDrag(double mouseX) {
-		float fraction = Mth.clamp((float) ((mouseX - PADDING) / (SLIDER_WIDTH - 1)), 0.0F, 1.0F);
+		float fraction = Math.clamp((float) ((mouseX - PADDING) / (SLIDER_WIDTH - 1)), 0.0F, 1.0F);
 		ProfileConfig config = ProfileConfig.get();
 
 		switch (this.drag) {
@@ -469,7 +469,7 @@ public class ProfileSettingsScreen extends Screen {
 			return;
 		}
 		Minecraft.getInstance().getSoundManager()
-				.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+				.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F, 1.0F));
 	}
 
 	private static boolean inside(double mouseX, double mouseY, int x, int y, int width, int height) {
@@ -479,7 +479,7 @@ public class ProfileSettingsScreen extends Screen {
 	@Override
 	public void onClose() {
 		ProfileStats.releaseScreen(this);
-		Minecraft.getInstance().setScreen(this.parent);
+		Minecraft.getInstance().gui.setScreen(this.parent);
 		ProfileStats.rememberScreen(this.parent);
 	}
 }

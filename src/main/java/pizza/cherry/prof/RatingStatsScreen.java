@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Locale;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
@@ -13,7 +13,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
 /**
  * Экран статистики рейтинга: текущее звание и PO, лестница соседних рангов
@@ -108,9 +108,9 @@ public class RatingStatsScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks) {
+	public void extractRenderState(GuiGraphicsExtractor context) {
 		long now = System.currentTimeMillis();
-		float fade = easeOutCubic(Mth.clamp((now - this.openTimeMs) / (float) WINDOW_FADE_MS, 0.0F, 1.0F));
+		float fade = easeOutCubic(Math.clamp((now - this.openTimeMs) / (float) WINDOW_FADE_MS, 0.0F, 1.0F));
 		this.windowAlpha = fade;
 		context.fill(0, 0, this.width, this.height, withAlpha(0x99000000, fade));
 
@@ -149,7 +149,7 @@ public class RatingStatsScreen extends Screen {
 		int plateX = x + CARD_CURRENT_X - PLATE_SIZE / 2;
 		int plateY = y + PLATE_Y;
 		frame(context, plateX, plateY, PLATE_SIZE, PLATE_SIZE, 1.0F);
-		context.blit(RenderPipelines.GUI_TEXTURED, playerIcon,
+		context.blit(GuiPipeline.TEXTURED, playerIcon,
 				x + CARD_CURRENT_X - PLAYER_ICON_SIZE / 2, plateY + 4, 0.0F, 0.0F,
 				PLAYER_ICON_SIZE, PLAYER_ICON_SIZE, PLAYER_ICON_TEXTURE_SIZE, PLAYER_ICON_TEXTURE_SIZE,
 				PLAYER_ICON_TEXTURE_SIZE, PLAYER_ICON_TEXTURE_SIZE, withAlpha(0xFFFFFFFF, this.windowAlpha));
@@ -272,7 +272,7 @@ public class RatingStatsScreen extends Screen {
 		int innerWidth = innerRight - innerLeft;
 		context.fill(innerLeft, innerY, innerRight, innerY + innerHeight, bg(trackColor()));
 		// Полоса и бегунок плавно едут от нуля к текущему рейтингу.
-		float fraction = position.fraction() * Mth.clamp(count, 0.0F, 1.0F);
+		float fraction = position.fraction() * Math.clamp(count, 0.0F, 1.0F);
 		int markerX = innerLeft + Math.round(innerWidth * fraction);
 		int filled = Math.max(0, Math.min(innerWidth, markerX - innerLeft));
 		if (filled > 0) {
@@ -301,7 +301,7 @@ public class RatingStatsScreen extends Screen {
 			RankLadder.Step step, String iconName, boolean current) {
 		Identifier icon = RankIcons.iconFromName(iconName != null ? iconName : RankIcons.NO_RANK);
 		float iconAlpha = step != null ? 1.0F : 0.35F;
-		context.blit(RenderPipelines.GUI_TEXTURED, icon,
+		context.blit(GuiPipeline.TEXTURED, icon,
 				x + centerX - NEIGHBOR_ICON_SIZE / 2, iconY, 0.0F, 0.0F,
 				NEIGHBOR_ICON_SIZE, NEIGHBOR_ICON_SIZE, PLAYER_ICON_TEXTURE_SIZE, PLAYER_ICON_TEXTURE_SIZE,
 				PLAYER_ICON_TEXTURE_SIZE, PLAYER_ICON_TEXTURE_SIZE,
@@ -507,7 +507,7 @@ public class RatingStatsScreen extends Screen {
 
 	/** Прогресс анимации полосы и рейтинга: от 0 до текущего значения. */
 	private float countProgress(long now) {
-		return easeOutCubic(Mth.clamp((now - this.openTimeMs) / (float) COUNT_MS, 0.0F, 1.0F));
+		return easeOutCubic(Math.clamp((now - this.openTimeMs) / (float) COUNT_MS, 0.0F, 1.0F));
 	}
 
 	private static float easeOutCubic(float t) {
@@ -520,13 +520,13 @@ public class RatingStatsScreen extends Screen {
 	}
 
 	private static int withAlpha(int color, float alpha) {
-		int value = Mth.clamp((int) (((color >>> 24) & 0xFF) * alpha), 0, 255);
+		int value = Math.clamp((int) (((color >>> 24) & 0xFF) * alpha), 0, 255);
 		return (value << 24) | (color & 0x00FFFFFF);
 	}
 
 	@Override
 	public boolean keyPressed(KeyEvent input) {
-		if (input.key() == GLFW.GLFW_KEY_R || input.key() == GLFW.GLFW_KEY_F5) {
+		if (input.key() == InputConstants.KEY_R || input.key() == InputConstants.KEY_F5) {
 			playClick();
 			CherryProfileClient.LOGGER.info("Статистика рейтинга {}: обновление", this.nickname);
 			ProfileStats.request(this.nickname, true);
@@ -540,7 +540,7 @@ public class RatingStatsScreen extends Screen {
 	private void playClick() {
 		if (ProfileConfig.get().sound()) {
 			Minecraft.getInstance().getSoundManager()
-					.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+					.play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F, 1.0F));
 		}
 	}
 
@@ -549,7 +549,7 @@ public class RatingStatsScreen extends Screen {
 		CherryProfileClient.LOGGER.info("Статистика рейтинга {}: окно закрыто", this.nickname);
 		ProfileStats.releaseScreen(this);
 		if (this.parent != null) {
-			Minecraft.getInstance().setScreen(this.parent);
+			Minecraft.getInstance().gui.setScreen(this.parent);
 		} else {
 			super.onClose();
 		}

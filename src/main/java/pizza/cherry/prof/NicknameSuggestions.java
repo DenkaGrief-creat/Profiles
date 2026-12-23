@@ -12,6 +12,8 @@ import com.mojang.brigadier.tree.ArgumentCommandNode;
 import com.mojang.brigadier.tree.CommandNode;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
 import net.minecraft.client.Minecraft;
+import net.minecraft.commands.SuggestionBox;
+import net.minecraft.commands.suggestions.SuggestionContext;
 
 import java.lang.reflect.Field;
 import java.net.URI;
@@ -258,13 +260,30 @@ public final class NicknameSuggestions implements SuggestionProvider<FabricClien
 		if (client == null || client.getConnection() == null) {
 			return;
 		}
-		CommandNode<?> compare = client.getConnection().getCommands().getRoot().getChild("compare");
+		CommandNode<?> root = rootCommandNode(client);
+		CommandNode<?> compare = root == null ? null : root.getChild("compare");
 		if (compare == null || compare == patchedCompare) {
 			return;
 		}
 		patchedCompare = compare;
 		for (CommandNode<?> child : compare.getChildren()) {
 			patchArgument(child, 0);
+		}
+	}
+
+	private static CommandNode<?> rootCommandNode(Minecraft client) {
+		SuggestionBox suggestions = client.getConnection().commandSuggestions();
+		if (suggestions == null) {
+			return null;
+		}
+		try {
+			SuggestionContext context = client.getConnection().getSuggestionsProvider();
+			if (context == null) {
+				return null;
+			}
+			return suggestions.parse("", context).parseResults().getContext().getRootNode();
+		} catch (RuntimeException e) {
+			return null;
 		}
 	}
 
