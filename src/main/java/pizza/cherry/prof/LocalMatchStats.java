@@ -233,7 +233,6 @@ public final class LocalMatchStats {
 		long matches = Math.max(0L, cm2.matches());
 		List<Cm2RankedStats.MatchBrief> briefs = cm2.briefs() == null
 				? List.of() : cm2.briefs();
-		boolean briefsAvailable = !briefs.isEmpty();
 		boolean[] used = new boolean[briefs.size()];
 		List<LocalMatch> included = new ArrayList<>();
 		for (MatchRecord record : local) {
@@ -253,7 +252,7 @@ public final class LocalMatchStats {
 				damage += localDamage - briefDamage;
 				rounds += localRounds - briefRounds;
 				included.add(new LocalMatch(record.kills(), record.headshotPercent()));
-			} else if (isNewUnmatched(record, cm2, cm2ScannedAt, briefsAvailable)) {
+			} else if (isNewUnmatched(record, cm2ScannedAt)) {
 				kills += record.kills();
 				deaths += record.deaths();
 				// Без известного числа раундов урон нового матча не добавляем,
@@ -299,17 +298,11 @@ public final class LocalMatchStats {
 				false, headshot.has(), headshot.percent(), matches > 0L, true);
 	}
 
-	private static boolean isNewUnmatched(MatchRecord record, Cm2RankedStats.Stats cm2,
-			long cm2ScannedAt, boolean briefsAvailable) {
-		if (cm2ScannedAt <= 0L) {
-			return false;
-		}
-		if (record.savedAt() > cm2ScannedAt) {
-			return true;
-		}
-		// Полное сканирование: локального матча нет среди карточек cm2news — значит,
-		// сайт его ещё не учёл (или это 0:0, которые не считаем и не сохраняем).
-		return cm2.complete() && (briefsAvailable || cm2.matches() == 0L);
+	private static boolean isNewUnmatched(MatchRecord record, long cm2ScannedAt) {
+		// Сайт отдаёт только последние матчи (ranked_v2), поэтому «не нашли среди briefs»
+		// ещё не значит «новый»: добавляем только матчи, сохранённые после загрузки сайта.
+		// Иначе старые локальные матчи за пределами последних 20 посчитались бы дважды.
+		return cm2ScannedAt > 0L && record.savedAt() > cm2ScannedAt;
 	}
 
 	private static int findBrief(MatchRecord record, List<Cm2RankedStats.MatchBrief> briefs,
