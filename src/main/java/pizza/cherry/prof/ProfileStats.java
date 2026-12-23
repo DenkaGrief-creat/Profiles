@@ -190,7 +190,7 @@ public final class ProfileStats {
 		CherryProfileClient.LOGGER.info("Чат: открываю профиль мода для {}", nickname);
 		client.execute(() -> {
 			CherryProfileClient.LOGGER.info("Чат: окно профиля {}", nickname);
-			client.setScreen(new ProfileScreen(nickname));
+			client.gui.setScreen(new ProfileScreen(nickname));
 		});
 		return true;
 	}
@@ -267,7 +267,7 @@ public final class ProfileStats {
 
 		CherryProfileClient.LOGGER.info("Профиль {}: запрашиваю рейтинг командой /stats {}", nick, nick);
 		// Наше окно уже открыто — запоминаем его, чтобы вернуть после серверного.
-		Screen current = client.screen;
+		Screen current = client.gui.screen();
 		if (current instanceof ProfileScreen || current instanceof ProfileSettingsScreen
 				|| current instanceof CompareScreen || current instanceof RatingStatsScreen
 				|| current instanceof TopScreen) {
@@ -374,13 +374,13 @@ public final class ProfileStats {
 		pendingLastLine = 0L;
 		guiResponse = true;
 
-		Screen current = client.screen;
+		Screen current = client.gui.screen();
 		if (!isOurScreen(current)) {
 			Screen back = lastOurScreen;
 			if (back != null) {
-				client.setScreen(back);
+				client.gui.setScreen(back);
 			} else if (current != null) {
-				client.setScreen(null);
+				client.gui.setScreen(null);
 			}
 		}
 		CherryProfileClient.LOGGER.info("Профиль {}: скрываю серверное окно «{}» (sync {})",
@@ -506,8 +506,8 @@ public final class ProfileStats {
 		CherryProfileClient.LOGGER.info("Профиль: закрываю скрытое серверное окно (sync {})", syncId);
 		client.player.closeContainer();
 		Screen back = lastOurScreen;
-		if (back != null && client.screen == null) {
-			client.setScreen(back);
+		if (back != null && client.gui.screen() == null) {
+			client.gui.setScreen(back);
 		}
 	}
 
@@ -529,7 +529,7 @@ public final class ProfileStats {
 			return;
 		}
 
-		Screen current = client.screen;
+		Screen current = client.gui.screen();
 		if (current == null) {
 			// Профиль закрыли сами — возвращать некуда.
 			lastOurScreen = null;
@@ -575,7 +575,7 @@ public final class ProfileStats {
 		guiRead = false;
 		CherryProfileClient.LOGGER.info("Профиль: закрываю серверное окно {} и возвращаю профиль",
 				current.getClass().getSimpleName());
-		client.setScreen(lastOurScreen);
+		client.gui.setScreen(lastOurScreen);
 	}
 
 	private static boolean isOurScreen(Screen screen) {

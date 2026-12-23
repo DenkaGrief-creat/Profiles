@@ -13,7 +13,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
 /**
  * Экран статистики рейтинга: текущее звание и PO, лестница соседних рангов
@@ -526,7 +526,7 @@ public class RatingStatsScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent input) {
-		if (input.key() == GLFW.GLFW_KEY_R || input.key() == GLFW.GLFW_KEY_F5) {
+		if (input.key() == InputConstants.KEY_R || input.key() == InputConstants.KEY_F5) {
 			playClick();
 			CherryProfileClient.LOGGER.info("Статистика рейтинга {}: обновление", this.nickname);
 			ProfileStats.request(this.nickname, true);
@@ -549,7 +549,7 @@ public class RatingStatsScreen extends Screen {
 		CherryProfileClient.LOGGER.info("Статистика рейтинга {}: окно закрыто", this.nickname);
 		ProfileStats.releaseScreen(this);
 		if (this.parent != null) {
-			Minecraft.getInstance().setScreen(this.parent);
+			Minecraft.getInstance().gui.setScreen(this.parent);
 		} else {
 			super.onClose();
 		}

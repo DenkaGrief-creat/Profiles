@@ -64,7 +64,7 @@ public final class UpdateCheck {
 					return;
 				}
 				told = true;
-				client.gui.getChat().addClientSystemMessage(
+				client.gui.hud.getChat().addClientSystemMessage(
 						Component.literal(Lang.get("cherryprof.update.available", latest, current)));
 			});
 		});

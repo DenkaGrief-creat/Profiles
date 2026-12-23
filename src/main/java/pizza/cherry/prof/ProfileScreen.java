@@ -25,7 +25,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
 
 /**
  * Окно профиля в виде карточки игрока: фото и плашка статуса слева, шкала
@@ -209,7 +209,7 @@ public class ProfileScreen extends Screen {
 		CherryProfileClient.LOGGER.info("Профиль {}: начинаю загрузку с cherry.pizza", this.requestedName);
 		ProfileApi.load(this.requestedName,
 				profile -> Minecraft.getInstance().execute(() -> {
-					if (Minecraft.getInstance().screen != this) {
+					if (Minecraft.getInstance().gui.screen() != this) {
 						CherryProfileClient.LOGGER.info("Профиль {}: окно уже закрыто, данные отброшены",
 								this.requestedName);
 						return;
@@ -219,7 +219,7 @@ public class ProfileScreen extends Screen {
 				}),
 				error -> Minecraft.getInstance().execute(() -> {
 					CherryProfileClient.LOGGER.warn("Профиль {}: ошибка загрузки — {}", this.requestedName, error);
-					if (Minecraft.getInstance().screen != this) {
+					if (Minecraft.getInstance().gui.screen() != this) {
 						return;
 					}
 					this.errorMessage = error;
@@ -255,7 +255,7 @@ public class ProfileScreen extends Screen {
 		Cm2Api.load(this.requestedName,
 				value -> Minecraft.getInstance().execute(() -> {
 					ProfileCache.putExtra(this.requestedName, value);
-					if (Minecraft.getInstance().screen != this) {
+					if (Minecraft.getInstance().gui.screen() != this) {
 						return;
 					}
 					applyExtra(value);
@@ -1196,7 +1196,7 @@ public class ProfileScreen extends Screen {
 			if (inside(mouseX, mouseY, GEAR_OFFSET_X, GEAR_OFFSET_Y, GEAR_SIZE, GEAR_SIZE)) {
 				playClick();
 				CherryProfileClient.LOGGER.info(						"Профиль {}: открываю настройки", this.requestedName);
-				Minecraft.getInstance().setScreen(new ProfileSettingsScreen(this));
+				Minecraft.getInstance().gui.setScreen(new ProfileSettingsScreen(this));
 				return true;
 			}
 
@@ -1246,7 +1246,7 @@ public class ProfileScreen extends Screen {
 		}
 		playClick();
 		CherryProfileClient.LOGGER.info("Профиль {}: открываю статистику рейтинга", this.requestedName);
-		Minecraft.getInstance().setScreen(new RatingStatsScreen(this, this.requestedName, this.data.mmr()));
+		Minecraft.getInstance().gui.setScreen(new RatingStatsScreen(this, this.requestedName, this.data.mmr()));
 	}
 
 	/** Открывает сравнение с игроком, который смотрит профиль. */
@@ -1262,7 +1262,7 @@ public class ProfileScreen extends Screen {
 		}
 		playClick();
 		CherryProfileClient.LOGGER.info("Профиль {}: открываю сравнение с {}", this.requestedName, own);
-		Minecraft.getInstance().setScreen(new CompareScreen(this.requestedName, own));
+		Minecraft.getInstance().gui.setScreen(new CompareScreen(this.requestedName, own));
 	}
 
 	/** Копирует ник игрока в буфер обмена и показывает подсказку. */
@@ -1350,7 +1350,7 @@ public class ProfileScreen extends Screen {
 	/** R или F5 — загрузить профиль заново, в обход памяти. */
 	@Override
 	public boolean keyPressed(KeyEvent input) {
-		if ((input.key() == GLFW.GLFW_KEY_R || input.key() == GLFW.GLFW_KEY_F5)
+		if ((input.key() == InputConstants.KEY_R || input.key() == InputConstants.KEY_F5)
 				&& this.state != State.LOADING) {
 			CherryProfileClient.LOGGER.info("Профиль {}: обновление по клавише", this.requestedName);
 			retry();
