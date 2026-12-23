@@ -160,8 +160,12 @@ git worktree add ../Profiles-26.1 mc26.1   # или mc26.2 / mc26.3 / mc26.4
 ```bash
 python scripts/port-to-26.1.py        # 1.21.11 → 26.1
 python scripts/port-to-26.1.py 26.2   # 1.21.11 → 26.2
+python scripts/port-to-26.1.py 26.3   # 1.21.11 → 26.3
+python scripts/port-to-26.1.py 26.4   # 1.21.11 → 26.4
 python scripts/port-to-1.21.py        # 26.1 → 1.21.11
 python scripts/port-to-1.21.py 26.2   # 26.2 → 1.21.11
+python scripts/port-to-1.21.py 26.3   # 26.3 → 1.21.11
+python scripts/port-to-1.21.py 26.4   # 26.4 → 1.21.11
 ```
 
 После переноса соберите обе папки.
@@ -190,8 +194,12 @@ hidden blocks, rating source and button sounds; Russian and English UI;
 Requirements: Minecraft 1.21.11, Fabric Loader 0.20.1+, Fabric API, Java 21+.
 Install: put Fabric API and `cherry-profile-1.0.jar` into the `mods` folder.
 
-Minecraft 26.1 version: branch [`mc26.1`](https://github.com/DenkaGrief-creat/Profiles/tree/mc26.1)
-(`cherry-profile-1.0+26.1.jar`, Java 25+, Fabric Loader 0.18.4+).
+Minecraft 26.x versions: branches [`mc26.1`](https://github.com/DenkaGrief-creat/Profiles/tree/mc26.1),
+[`mc26.2`](https://github.com/DenkaGrief-creat/Profiles/tree/mc26.2),
+[`mc26.3`](https://github.com/DenkaGrief-creat/Profiles/tree/mc26.3),
+[`mc26.4`](https://github.com/DenkaGrief-creat/Profiles/tree/mc26.4)
+(`cherry-profile-1.0+26.x.jar`, Java 25+, Fabric Loader 0.18.4+ for 26.1–26.2,
+0.19.3+ for 26.3, 0.20.0+ for 26.4).
 
 Links: [GitHub](https://github.com/DenkaGrief-creat/Profiles) ·
 [Releases](https://github.com/DenkaGrief-creat/Profiles/releases) ·
