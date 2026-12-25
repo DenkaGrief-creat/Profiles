@@ -219,15 +219,6 @@ public class RatingStatsScreen extends Screen {
 		boolean pending = !hasData && (state.status() == Cm2RankedStats.Status.LOADING
 				|| state.status() == Cm2RankedStats.Status.IDLE);
 		String placeholder = pending ? "\u2026" : "\u2014";
-		// ADR считается по матчам (урон / раунды), а не приходит готовым с сайта.
-		String adrText = hasData && combined.matches() > 0L && combined.rounds() > 0L
-				? String.format(Locale.ROOT, "%.1f", combined.adr()) : placeholder;
-		int adrLabelX = x + STATS_LEFT + scaledWidth(title, 1.0F) + 14;
-		String adrLabel = Lang.get("cherryprof.rating.stats.adr");
-		text(context, adrLabel, adrLabelX, y + STATS_TITLE_Y, 1.0F, LABEL_COLOR);
-		text(context, adrText, adrLabelX + scaledWidth(adrLabel, 1.0F) + 5, y + STATS_TITLE_Y,
-				1.0F, accent());
-
 		String[] labels = {
 				Lang.get("cherryprof.rating.stats.position"),
 				Lang.get("cherryprof.rating.stats.winrate"),
@@ -237,7 +228,10 @@ public class RatingStatsScreen extends Screen {
 				Lang.get("cherryprof.rating.stats.kd"),
 				Lang.get("cherryprof.rating.stats.kills"),
 				Lang.get("cherryprof.rating.stats.deaths"),
-				Lang.get("cherryprof.rating.stats.assists")
+				Lang.get("cherryprof.rating.stats.adr"),
+				Lang.get("cherryprof.rating.stats.assists"),
+				Lang.get("cherryprof.rating.stats.avg"),
+				Lang.get("cherryprof.rating.stats.kast")
 		};
 		String[] values = new String[labels.length];
 		if (!hasData) {
@@ -255,7 +249,14 @@ public class RatingStatsScreen extends Screen {
 			values[5] = formatKd(site, combined);
 			values[6] = ProfileStats.formatNumber(combined.kills());
 			values[7] = ProfileStats.formatNumber(combined.deaths());
-			values[8] = site != null ? ProfileStats.formatNumber(site.assists()) : "\u2014";
+			// ADR, AVG и KAST считаются по матчам, а не приходят готовыми с сайта.
+			values[8] = combined.matches() > 0L && combined.rounds() > 0L
+					? String.format(Locale.ROOT, "%.1f", combined.adr()) : "\u2014";
+			values[9] = ProfileStats.formatNumber(combined.assists());
+			values[10] = combined.matches() > 0L
+					? ProfileStats.formatNumber(combined.avgKills()) : "\u2014";
+			values[11] = combined.rounds() > 0L
+					? Math.round(combined.kast()) + "%" : "\u2014";
 		}
 		for (int row = 0; row < STATS_ROWS; row++) {
 			for (int col = 0; col < STATS_COLUMNS; col++) {
@@ -264,13 +265,12 @@ public class RatingStatsScreen extends Screen {
 				int cellY = y + STATS_GRID_Y + row * (STATS_CELL_HEIGHT + STATS_CELL_GAP_Y);
 				frame(context, cellX, cellY, STATS_CELL_WIDTH, STATS_CELL_HEIGHT, 1.0F);
 				if (index >= labels.length) {
-					// Три последние ячейки нижнего ряда оставлены пустыми под будущие показатели.
 					continue;
 				}
 				int maxTextWidth = STATS_CELL_WIDTH - 12;
 				text(context, fit(labels[index], maxTextWidth, 1.0F), cellX + 6, cellY + 3,
 						1.0F, LABEL_COLOR);
-				int valueColor = index == 5 ? accent() : TEXT_COLOR;
+				int valueColor = index == 5 || index == 8 ? accent() : TEXT_COLOR;
 				text(context, fit(values[index], maxTextWidth, 1.4F), cellX + 6, cellY + 12,
 						1.4F, valueColor);
 			}
