@@ -857,9 +857,12 @@ public final class LocalMatchStats {
 			return this.rounds > 0L ? this.damage / (double) this.rounds : 0.0;
 		}
 
-		/** AVG — среднее число убийств за матч, округлённое до целого. */
-		public long avgKills() {
-			return this.matches > 0L ? Math.round(this.kills / (double) this.matches) : 0L;
+		/**
+		 * AVG — среднее число убийств за матч (как Avg. Kills на FACEIT).
+		 * Хранится без округления, до десятых округляется при выводе в окне.
+		 */
+		public double avgKills() {
+			return this.matches > 0L ? this.kills / (double) this.matches : 0.0;
 		}
 
 		/**
