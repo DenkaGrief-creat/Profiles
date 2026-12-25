@@ -254,7 +254,7 @@ public class RatingStatsScreen extends Screen {
 					? String.format(Locale.ROOT, "%.1f", combined.adr()) : "\u2014";
 			values[9] = ProfileStats.formatNumber(combined.assists());
 			values[10] = combined.matches() > 0L
-					? ProfileStats.formatNumber(combined.avgKills()) : "\u2014";
+					? String.format(Locale.ROOT, "%.1f", combined.avgKills()) : "\u2014";
 			values[11] = combined.rounds() > 0L
 					? Math.round(combined.kast()) + "%" : "\u2014";
 		}
