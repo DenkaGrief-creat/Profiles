@@ -101,6 +101,8 @@
   "cherryprof.rating.stats.deaths": "СМЕРТИ",
   "cherryprof.rating.stats.kd": "K/D RATIO",
   "cherryprof.rating.stats.adr": "ADR",
+  "cherryprof.rating.stats.avg": "AVG",
+  "cherryprof.rating.stats.kast": "KAST",
   "cherryprof.rating.stats.hs": "HS%",
   "cherryprof.rating.stats.playtime": "ВРЕМЯ В PO",
   "cherryprof.rating.stats.matches": "МАТЧИ",
