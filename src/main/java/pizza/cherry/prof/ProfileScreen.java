@@ -1523,6 +1523,11 @@ public class ProfileScreen extends Screen {
 			MinecraftClient.getInstance().getTextureManager().destroyTexture(this.flagId);
 			this.flagId = null;
 		}
+		if (this.arcId != null) {
+			MinecraftClient.getInstance().getTextureManager().destroyTexture(this.arcId);
+			this.arcId = null;
+			this.arcTexture = null;
+		}
 		super.close();
 	}
 }
