@@ -164,6 +164,14 @@ public final class Cm2Api {
 	 * запрашивают одни и те же карточки — второй запрос получает готовый ответ.
 	 */
 	static JsonObject getJsonCached(String url) throws IOException, InterruptedException {
+		return getJsonCached(url, false);
+	}
+
+	/** То же, что {@link #getJsonCached(String)}; {@code force} сбрасывает кэш этого URL. */
+	static JsonObject getJsonCached(String url, boolean force) throws IOException, InterruptedException {
+		if (force) {
+			JSON_CACHE.remove(url);
+		}
 		long now = System.currentTimeMillis();
 		CachedJson cached = JSON_CACHE.get(url);
 		if (cached != null && now - cached.at() >= 0L && now - cached.at() < JSON_TTL_MS) {
