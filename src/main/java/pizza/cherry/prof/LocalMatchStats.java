@@ -227,13 +227,13 @@ public final class LocalMatchStats {
 		}
 		long kills = Math.max(0L, cm2.kills());
 		long deaths = Math.max(0L, cm2.deaths());
+		long assists = baseAssists(cm2);
 		long damage = Math.max(0L, cm2.damage());
 		long rounds = Math.max(0L, cm2.rounds());
 		long playtime = Math.max(0L, cm2.playtimeSeconds());
 		long matches = Math.max(0L, cm2.matches());
 		List<Cm2RankedStats.MatchBrief> briefs = cm2.briefs() == null
 				? List.of() : cm2.briefs();
-		boolean briefsAvailable = !briefs.isEmpty();
 		boolean[] used = new boolean[briefs.size()];
 		List<LocalMatch> included = new ArrayList<>();
 		for (MatchRecord record : local) {
@@ -250,12 +250,14 @@ public final class LocalMatchStats {
 				long localDamage = localRounds > 0L ? Math.max(0L, record.damage()) : briefDamage;
 				kills += (long) record.kills() - brief.kills();
 				deaths += (long) record.deaths() - brief.deaths();
+				assists += (long) record.assists() - brief.assists();
 				damage += localDamage - briefDamage;
 				rounds += localRounds - briefRounds;
 				included.add(new LocalMatch(record.kills(), record.headshotPercent()));
-			} else if (isNewUnmatched(record, cm2, cm2ScannedAt, briefsAvailable)) {
+			} else if (isNewUnmatched(record, cm2ScannedAt)) {
 				kills += record.kills();
 				deaths += record.deaths();
+				assists += record.assists();
 				// Без известного числа раундов урон нового матча не добавляем,
 				// иначе ADR временно завысится до ближайшего полного сканирования cm2news.
 				if (record.rounds() > 0L) {
@@ -268,17 +270,31 @@ public final class LocalMatchStats {
 		}
 		kills = Math.max(0L, kills);
 		deaths = Math.max(0L, deaths);
+		assists = Math.max(0L, assists);
 		damage = Math.max(0L, damage);
 		rounds = Math.max(0L, rounds);
 		matches = Math.max(0L, matches);
 		Headshot headshot = headshot(included);
-		return new Combined(kills, deaths, damage, rounds, playtime, matches,
+		return new Combined(kills, deaths, assists, damage, rounds, playtime, matches,
 				true, headshot.has(), headshot.percent(), !local.isEmpty(), cm2.complete());
+	}
+
+	/** Помощь из профиля ranked_v2; для старых данных без профиля — сумма по матчам. */
+	private static long baseAssists(Cm2RankedStats.Stats cm2) {
+		if (cm2.site() != null) {
+			return Math.max(0L, cm2.site().assists());
+		}
+		long sum = 0L;
+		for (Cm2RankedStats.MatchBrief brief : cm2.briefs()) {
+			sum += Math.max(0, brief.assists());
+		}
+		return sum;
 	}
 
 	private static Combined combineLocalOnly(List<MatchRecord> local) {
 		long kills = 0L;
 		long deaths = 0L;
+		long assists = 0L;
 		long damage = 0L;
 		long rounds = 0L;
 		long matches = 0L;
@@ -289,27 +305,22 @@ public final class LocalMatchStats {
 			}
 			kills += record.kills();
 			deaths += record.deaths();
+			assists += record.assists();
 			damage += Math.max(0L, record.damage());
 			rounds += Math.max(0L, record.rounds());
 			matches++;
 			included.add(new LocalMatch(record.kills(), record.headshotPercent()));
 		}
 		Headshot headshot = headshot(included);
-		return new Combined(kills, deaths, damage, rounds, 0L, matches,
+		return new Combined(kills, deaths, assists, damage, rounds, 0L, matches,
 				false, headshot.has(), headshot.percent(), matches > 0L, true);
 	}
 
-	private static boolean isNewUnmatched(MatchRecord record, Cm2RankedStats.Stats cm2,
-			long cm2ScannedAt, boolean briefsAvailable) {
-		if (cm2ScannedAt <= 0L) {
-			return false;
-		}
-		if (record.savedAt() > cm2ScannedAt) {
-			return true;
-		}
-		// Полное сканирование: локального матча нет среди карточек cm2news — значит,
-		// сайт его ещё не учёл (или это 0:0, которые не считаем и не сохраняем).
-		return cm2.complete() && (briefsAvailable || cm2.matches() == 0L);
+	private static boolean isNewUnmatched(MatchRecord record, long cm2ScannedAt) {
+		// Сайт отдаёт только последние матчи (ranked_v2), поэтому «не нашли среди briefs»
+		// ещё не значит «новый»: добавляем только матчи, сохранённые после загрузки сайта.
+		// Иначе старые локальные матчи за пределами последних 20 посчитались бы дважды.
+		return cm2ScannedAt > 0L && record.savedAt() > cm2ScannedAt;
 	}
 
 	private static int findBrief(MatchRecord record, List<Cm2RankedStats.MatchBrief> briefs,
@@ -826,6 +837,7 @@ public final class LocalMatchStats {
 	public record Combined(
 			long kills,
 			long deaths,
+			long assists,
 			long damage,
 			long rounds,
 			long playtimeSeconds,
@@ -845,9 +857,36 @@ public final class LocalMatchStats {
 			return this.rounds > 0L ? this.damage / (double) this.rounds : 0.0;
 		}
 
+		/**
+		 * AVG — среднее число убийств за матч (как Avg. Kills на FACEIT).
+		 * Хранится без округления, до десятых округляется при выводе в окне.
+		 */
+		public double avgKills() {
+			return this.matches > 0L ? this.kills / (double) this.matches : 0.0;
+		}
+
+		/**
+		 * KAST — доля раундов, где игрок убил, помог убийством, выжил или был разменян.
+		 * cm2news отдаёт только итоги матча (убийства, помощь, смерти, раунды), без
+		 * разбивки по раундам, поэтому доля оценивается по этим итогам: раунд не
+		 * засчитывается, только если игрок в нём умер, никого не убил и не помог
+		 * (считаем, что убийства и помощь распределены по раундам равномерно).
+		 */
+		public double kast() {
+			if (this.rounds <= 0L) {
+				return 0.0;
+			}
+			double roundCount = this.rounds;
+			double noKill = Math.pow(1.0 - 1.0 / roundCount, Math.max(0L, this.kills));
+			double noAssist = Math.pow(1.0 - 1.0 / roundCount, Math.max(0L, this.assists));
+			double died = Math.min(1.0, Math.max(0L, this.deaths) / roundCount);
+			double kast = (1.0 - noKill * noAssist * died) * 100.0;
+			return Math.max(0.0, Math.min(100.0, kast));
+		}
+
 		public boolean hasData() {
 			return this.hasPlaytime || this.hasLocal || this.matches > 0L || this.kills > 0L
-					|| this.deaths > 0L || this.damage > 0L;
+					|| this.deaths > 0L || this.assists > 0L || this.damage > 0L;
 		}
 	}
 }
